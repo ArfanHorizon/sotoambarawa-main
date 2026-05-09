@@ -1,0 +1,6 @@
+{
+  "name": "Soto Bening Ambarawa - Admin Dashboard",
+  "description": "A web-based admin dashboard for the 'Soto Bening Ambarawa' culinary SME. This application allows administrators to manage menus, track sales transactions, monitor expenses, and manage cashier accounts through a user-friendly interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

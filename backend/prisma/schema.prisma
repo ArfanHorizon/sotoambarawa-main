@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id_user   Int      @id @default(autoincrement())
+  username  String   @unique
+  password  String
+  role      String   @default("cashier") // admin, cashier
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Category {
+  id_category Int      @id @default(autoincrement())
+  name        String   @unique
+  order       Int      @default(0)
+  menus       Menu[]
+  createdAt   DateTime @default(now())
+}
+
+model Menu {
+  id_menu       Int       @id @default(autoincrement())
+  name          String
+  id_category   Int?
+  categoryName  String    @default("Lainnya")
+  price         Float     @default(0)
+  priceTakeaway Float?
+  priceDelivery Float?
+  priceDineIn   Float?
+  
+  // Stock Management
+  trackStock    Boolean   @default(false)
+  stock         Int       @default(0)
+  minStock      Int       @default(0)
+  stockLogs     StockLog[]
+  stockAlerts   StockAlert[]
+  
+  image         String?
+  description   String?
+  category      Category? @relation(fields: [id_category], references: [id_category])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model StockLog {
+  id_stock_log Int      @id @default(autoincrement())
+  id_menu      Int
+  type         String   // Penambahan, Pengurangan, Hitung Ulang, Penjualan, Stok Awal
+  amount       Int
+  resultStock  Int
+  notes        String?
+  createdAt    DateTime @default(now())
+  menu         Menu     @relation(fields: [id_menu], references: [id_menu])
+}
+
+model StockAlert {
+  id_stock_alert Int      @id @default(autoincrement())
+  id_menu        Int
+  triggeredStock Int
+  channel        String   // Email, WhatsApp, Push
+  status         String   @default("sent")
+  createdAt      DateTime @default(now())
+  menu           Menu     @relation(fields: [id_menu], references: [id_menu])
+}
+
+model Setting {
+  id_setting Int      @id @default(autoincrement())
+  key        String   @unique
+  value      String
+  updatedAt  DateTime @updatedAt
+}
+
+model Transaction {
+  id_transaction Int      @id @default(autoincrement())
+  orderNo        String?  @unique
+  orderType      String   // dine-in, takeaway, contactless
+  paymentType    String   // cash, cashless
+  totalAmount    Float
+  cashierName    String
+  customerName   String?
+  status         String   @default("completed") // pending, confirmed, completed, cancelled
+  notes          String?
+  queueNo        Int?
+  items          TransactionItem[]
+  createdAt      DateTime @default(now())
+}
+
+model TransactionItem {
+  id_transaction_item Int      @id @default(autoincrement())
+  id_transaction      Int
+  menuName            String
+  quantity            Int
+  price               Float
+  transaction         Transaction @relation(fields: [id_transaction], references: [id_transaction])
+}
+
+model Customer {
+  id_customer Int      @id @default(autoincrement())
+  name        String
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Expense {
+  id_expense  Int      @id @default(autoincrement())
+  description String
+  amount      Float
+  date        DateTime @default(now())
+}

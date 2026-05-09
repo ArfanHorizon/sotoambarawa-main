@@ -1,0 +1,21 @@
+const API = 'http://localhost:3001';
+
+export const fetchWithAuth = async (endpoint, options = {}) => {
+  const token = localStorage.getItem('token');
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`${API}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401 || response.status === 403) {
+    console.warn('Unauthorized access');
+  }
+
+  return response;
+};

@@ -1,0 +1,822 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import { notificationService, addSseClient, removeSseClient } from './services/notificationService';
+
+dotenv.config();
+
+const app = express();
+const prisma = new PrismaClient();
+const PORT = process.env.PORT || 3001;
+
+app.use(cors());
+app.use(express.json());
+
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
+
+// Helper for numeric safety
+const safeNum = (val: any): number => {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') return val;
+  const parsed = parseFloat(val.toString());
+  return isNaN(parsed) ? 0 : parsed;
+};
+
+// ─── AUTH MIDDLEWARE ──────────────────────────────────────────────────────────
+const authenticateToken = (req: any, res: any, next: any) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) return res.status(401).json({ error: 'Token missing' });
+
+  jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
+    if (err) return res.status(403).json({ error: 'Token invalid or expired' });
+    req.user = user;
+    next();
+  });
+};
+
+const isAdmin = (req: any, res: any, next: any) => {
+  if (req.user && req.user.role === 'admin') {
+    next();
+  } else {
+    res.status(403).json({ error: 'Require Admin Role' });
+  }
+};
+
+// Helper to get next queue number for today (atomic inside transaction)
+async function getNextQueueNo(tx: any) {
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+  const lastTransaction = await tx.transaction.findFirst({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay
+      },
+      queueNo: { not: null }
+    },
+    orderBy: { queueNo: 'desc' },
+    select: { queueNo: true }
+  });
+
+  return (lastTransaction?.queueNo || 0) + 1;
+}
+
+// Initialize Settings
+async function initSettings() {
+  const defaultSettings = [
+    { key: 'owner_email', value: 'nuraliarfan13@gmail.com' },
+    { key: 'owner_whatsapp', value: '+6285772699789' },
+    { key: 'telegram_bot_token', value: '' },
+    { key: 'telegram_chat_id', value: '' },
+    { key: 'discord_webhook_url', value: '' }
+  ];
+
+  for (const s of defaultSettings) {
+    await prisma.setting.upsert({
+      where: { key: s.key },
+      update: {},
+      create: s
+    });
+  }
+}
+initSettings().catch(console.error);
+
+// Health Check
+app.get('/', (req, res) => {
+  res.send('Soto Bening POS API is running');
+});
+
+// ─── REALTIME SSE ENDPOINT ────────────────────────────────────────────────────
+// Frontend subscribes here to receive realtime low-stock push notifications
+app.get('/api/alerts/stream', (req: any, res: any) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.flushHeaders();
+
+  const clientId = `client_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+  addSseClient(clientId, res);
+
+  // Keep-alive ping every 30 seconds
+  const pingInterval = setInterval(() => {
+    res.write(': ping\n\n');
+  }, 30000);
+
+  req.on('close', () => {
+    clearInterval(pingInterval);
+    removeSseClient(clientId);
+  });
+});
+
+// ─── TELEGRAM SETUP HELPER ───────────────────────────────────────────────────
+// Helps resolve the correct Chat ID from Telegram (visit this URL after messaging your bot)
+app.get('/api/telegram/get-chat-id', async (req: any, res: any) => {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return res.status(400).json({ error: 'TELEGRAM_BOT_TOKEN not set in .env' });
+
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
+    const data: any = await response.json();
+
+    if (!data.ok || data.result.length === 0) {
+      return res.json({
+        message: 'Belum ada pesan di bot. Kirim pesan /start ke bot Telegram Anda terlebih dahulu.',
+        raw: data
+      });
+    }
+
+    const updates = data.result.map((u: any) => ({
+      chat_id: u.message?.chat?.id,
+      username: u.message?.chat?.username,
+      first_name: u.message?.chat?.first_name,
+      text: u.message?.text,
+      date: new Date(u.message?.date * 1000).toLocaleString('id-ID')
+    }));
+
+    res.json({ message: 'Chat ID ditemukan!', updates });
+  } catch (e) {
+    res.status(500).json({ error: 'Gagal menghubungi Telegram API', detail: String(e) });
+  }
+});
+
+// ─── TEST NOTIFICATION ENDPOINT ──────────────────────────────────────────────
+app.post('/api/alerts/test', async (req: any, res: any) => {
+  const { name = 'Soto Bening Spesial', stock = 3 } = req.body;
+  await notificationService.sendLowStockAlert(0, name, stock);
+  res.json({ message: `Test alert triggered for ${name} with stock ${stock}` });
+});
+
+// AUTH ENDPOINTS
+app.post('/api/auth/login', async (req, res) => {
+  const { username, password } = req.body;
+
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password required' });
+  }
+
+  const user = await prisma.user.findUnique({ where: { username } });
+
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  if (password !== user.password) {
+    const validPassword = await bcrypt.compare(password, user.password);
+    if (!validPassword) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+  }
+
+  const token = jwt.sign({ id_user: user.id_user, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
+  res.json({ token, user: { id_user: user.id_user, username: user.username, role: user.role } });
+});
+
+// SETTINGS ENDPOINTS
+app.get('/api/settings', async (req, res) => {
+  try {
+    const settings = await prisma.setting.findMany();
+    const config: any = {};
+    settings.forEach(s => config[s.key] = s.value);
+    res.json(config);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch settings' });
+  }
+});
+
+app.post('/api/settings', authenticateToken, async (req: any, res: any) => {
+  const { settings } = req.body; // { key: value }
+  try {
+    for (const [key, value] of Object.entries(settings)) {
+      await prisma.setting.upsert({
+        where: { key },
+        update: { value: String(value) },
+        create: { key, value: String(value) }
+      });
+    }
+    res.json({ message: 'Settings updated' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update settings' });
+  }
+});
+
+// CATEGORY ENDPOINTS
+app.get('/api/categories', async (req, res) => {
+  try {
+    const categories = await prisma.category.findMany({
+      orderBy: [
+        { order: 'asc' },
+        { name: 'asc' }
+      ]
+    });
+    res.json(categories);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch categories' });
+  }
+});
+
+app.put('/api/categories/reorder', authenticateToken, async (req, res) => {
+  const { reorders } = req.body; // Array of { id_category: number, order: number }
+  if (!Array.isArray(reorders)) return res.status(400).json({ error: 'Invalid data' });
+
+  try {
+    await prisma.$transaction(
+      reorders.map(item =>
+        prisma.category.update({
+          where: { id_category: item.id_category },
+          data: { order: item.order }
+        })
+      )
+    );
+    res.json({ message: 'Categories reordered successfully' });
+  } catch (error) {
+    console.error('Reorder Error:', error);
+    res.status(500).json({ error: 'Failed to reorder categories' });
+  }
+});
+
+app.post('/api/categories', authenticateToken, async (req, res) => {
+  const { name } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name is required' });
+  try {
+    const category = await prisma.category.create({ data: { name } });
+    res.json(category);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create category' });
+  }
+});
+
+// SETTINGS ENDPOINTS
+app.get('/api/settings', async (req, res) => {
+  const settings = await prisma.setting.findMany();
+  res.json(settings);
+});
+
+app.put('/api/settings/:key', authenticateToken, async (req, res) => {
+  const { key } = req.params;
+  const { value } = req.body;
+  try {
+    const setting = await prisma.setting.update({
+      where: { key },
+      data: { value }
+    });
+    res.json(setting);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update setting' });
+  }
+});
+
+// MENU ENDPOINTS
+app.get('/api/menus', async (req, res) => {
+  const menus = await prisma.menu.findMany({ include: { category: true } });
+  res.json(menus);
+});
+
+app.get('/api/menus/:id_menu/stock-logs', async (req, res) => {
+  const { id_menu } = req.params;
+  try {
+    const logs = await prisma.stockLog.findMany({
+      where: { id_menu: parseInt(id_menu) },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(logs);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch stock logs' });
+  }
+});
+
+app.post('/api/menus', authenticateToken, async (req: any, res: any) => {
+  const {
+    name, id_category, categoryName,
+    price, priceTakeaway, priceDelivery, priceDineIn,
+    trackStock, stock, minStock, image, description
+  } = req.body;
+
+  try {
+    const newMenu = await prisma.menu.create({
+      data: {
+        name: name || 'Menu Baru',
+        id_category: id_category ? parseInt(id_category) : null,
+        categoryName: categoryName || 'Lainnya',
+        price: safeNum(price),
+        priceTakeaway: priceTakeaway ? safeNum(priceTakeaway) : null,
+        priceDelivery: priceDelivery ? safeNum(priceDelivery) : null,
+        priceDineIn: priceDineIn ? safeNum(priceDineIn) : null,
+        trackStock: Boolean(trackStock),
+        stock: Math.round(safeNum(stock)),
+        minStock: Math.round(safeNum(minStock)),
+        image,
+        description
+      }
+    });
+
+    if (trackStock) {
+      await prisma.stockLog.create({
+        data: {
+          id_menu: newMenu.id_menu,
+          type: 'Stok Awal',
+          amount: newMenu.stock,
+          resultStock: newMenu.stock,
+          notes: 'Pembuatan produk baru'
+        }
+      });
+
+      // Check for low stock immediately on creation
+      if (newMenu.stock <= 5) {
+        notificationService.sendLowStockAlert(newMenu.id_menu, newMenu.name, newMenu.stock);
+      }
+      if (newMenu.stock <= 0) {
+        notificationService.sendOutOfStockAlert(newMenu.id_menu, newMenu.name, newMenu.stock);
+      }
+    }
+
+    res.json(newMenu);
+  } catch (error) {
+    console.error("Create Menu Error:", error);
+    res.status(500).json({ error: 'Failed to create menu' });
+  }
+});
+
+app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => {
+  const { id_menu } = req.params;
+  const {
+    name, id_category, categoryName,
+    price, priceTakeaway, priceDelivery, priceDineIn,
+    trackStock, stock, minStock, image, description,
+    adjustmentType, adjustmentAmount, adjustmentNotes
+  } = req.body;
+
+  try {
+    const idMenuInt = parseInt(id_menu);
+    if (isNaN(idMenuInt)) return res.status(400).json({ error: 'Invalid ID' });
+
+    const currentMenu = await prisma.menu.findUnique({ where: { id_menu: idMenuInt } });
+    if (!currentMenu) return res.status(404).json({ error: 'Menu not found' });
+
+    const updatedMenu = await prisma.menu.update({
+      where: { id_menu: idMenuInt },
+      data: {
+        name,
+        id_category: id_category ? (typeof id_category === 'number' ? id_category : parseInt(id_category)) : null,
+        categoryName,
+        price: safeNum(price),
+        priceTakeaway: priceTakeaway ? safeNum(priceTakeaway) : null,
+        priceDelivery: priceDelivery ? safeNum(priceDelivery) : null,
+        priceDineIn: priceDineIn ? safeNum(priceDineIn) : null,
+        trackStock: Boolean(trackStock),
+        stock: Math.round(safeNum(stock)),
+        minStock: Math.round(safeNum(minStock)),
+        image,
+        description
+      }
+    });
+
+    if (trackStock) {
+      if (!currentMenu.trackStock) {
+        await prisma.stockLog.create({
+          data: {
+            id_menu: updatedMenu.id_menu,
+            type: 'Stok Awal',
+            amount: updatedMenu.stock,
+            resultStock: updatedMenu.stock,
+            notes: 'Pelacakan stok diaktifkan'
+          }
+        });
+      } else if (adjustmentType && adjustmentAmount) {
+        await prisma.stockLog.create({
+          data: {
+            id_menu: updatedMenu.id_menu,
+            type: adjustmentType.replace(' Stok', ''),
+            amount: Math.round(safeNum(adjustmentAmount)),
+            resultStock: updatedMenu.stock,
+            notes: adjustmentNotes || 'Penyesuaian manual di mode edit'
+          }
+        });
+      }
+
+      // Check for low stock alert
+      if (updatedMenu.stock <= 5) {
+        notificationService.sendLowStockAlert(updatedMenu.id_menu, updatedMenu.name, updatedMenu.stock);
+      }
+    }
+
+    res.json(updatedMenu);
+  } catch (error) {
+    console.error("Update Menu Error:", error);
+    res.status(500).json({ error: 'Failed to update menu' });
+  }
+});
+
+app.delete('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => {
+  const { id_menu } = req.params;
+  try {
+    const idInt = parseInt(id_menu);
+    await prisma.stockLog.deleteMany({ where: { id_menu: idInt } });
+    await prisma.stockAlert.deleteMany({ where: { id_menu: idInt } });
+    await prisma.menu.delete({ where: { id_menu: idInt } });
+    res.json({ message: 'Menu and logs deleted successfully' });
+  } catch (error) {
+    console.error("Delete Menu Error:", error);
+    res.status(500).json({ error: 'Failed to delete menu' });
+  }
+});
+
+// TRANSACTIONS ENDPOINTS
+app.post('/api/transactions', async (req, res) => {
+  const { orderType, paymentType, totalAmount, items, cashierName, notes, customerName } = req.body;
+
+  try {
+    const transaction = await prisma.$transaction(async (tx) => {
+      const queueNo = await getNextQueueNo(tx);
+      const trans = await tx.transaction.create({
+        data: {
+          orderType: orderType || 'dine-in',
+          paymentType: paymentType || 'cash',
+          totalAmount: safeNum(totalAmount),
+          cashierName: cashierName || 'Kasir',
+          customerName: customerName || 'Umum / Guest',
+          notes: notes || '',
+          queueNo,
+          items: {
+            create: items.map((item: any) => ({
+              menuName: item.name || item.menuName,
+              quantity: Math.round(safeNum(item.quantity)),
+              price: safeNum(item.price)
+            }))
+          }
+        } as any,
+        include: { items: true }
+      });
+
+      const dateFrag = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '');
+      const orderNo = `TRX-${dateFrag}${trans.id_transaction}`;
+
+      const updatedTrans = await tx.transaction.update({
+        where: { id_transaction: trans.id_transaction },
+        data: { orderNo },
+        include: { items: true }
+      });
+
+      for (const item of items) {
+        const menu = await tx.menu.findFirst({
+          where: { name: item.name || item.menuName }
+        });
+
+        if (menu && menu.trackStock) {
+          const qty = Math.round(safeNum(item.quantity));
+          const newStock = menu.stock - qty;
+
+          await tx.menu.update({
+            where: { id_menu: menu.id_menu },
+            data: { stock: newStock }
+          });
+
+          await tx.stockLog.create({
+            data: {
+              id_menu: menu.id_menu,
+              type: 'Penjualan',
+              amount: qty,
+              resultStock: newStock,
+              notes: `Penjualan #${orderNo}`
+            }
+          });
+
+          // Trigger notifications based on stock level
+          if (newStock <= 5) {
+            notificationService.sendLowStockAlert(menu.id_menu, menu.name, newStock);
+          }
+          // Trigger dedicated out-of-stock alert when stock hits 0 or goes negative
+          if (newStock <= 0) {
+            notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, newStock);
+          }
+        }
+      }
+
+      return updatedTrans;
+    });
+
+    res.json(transaction);
+  } catch (error) {
+    console.error("Transaction Error:", error);
+    res.status(500).json({ error: 'Failed to create transaction' });
+  }
+});
+
+app.get('/api/transactions', authenticateToken, async (req, res) => {
+  const trans = await prisma.transaction.findMany({ include: { items: true }, orderBy: { createdAt: 'desc' } });
+  res.json(trans);
+});
+
+// REPORTS ENDPOINT
+app.get('/api/reports/sales', authenticateToken, async (req, res) => {
+  const transactions = await prisma.transaction.findMany();
+  const totalSales = transactions.reduce((sum, t) => sum + t.totalAmount, 0);
+  res.json({ totalTransactions: transactions.length, totalSales });
+});
+
+// ─── CUSTOMER ENDPOINTS ───────────────────────────────────────────────────────
+app.get('/api/customers', authenticateToken, async (req, res) => {
+  try {
+    const customers = await prisma.customer.findMany({ orderBy: { createdAt: 'desc' } });
+    res.json(customers);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch customers' });
+  }
+});
+
+app.post('/api/customers', authenticateToken, async (req, res) => {
+  const { name, phone, email, address, notes } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name is required' });
+  try {
+    const customer = await prisma.customer.create({
+      data: { name, phone, email, address, notes }
+    });
+    res.json(customer);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create customer' });
+  }
+});
+
+app.put('/api/customers/:id', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  const { name, phone, email, address, notes } = req.body;
+  try {
+    const customer = await prisma.customer.update({
+      where: { id_customer: parseInt(id) },
+      data: { name, phone, email, address, notes }
+    });
+    res.json(customer);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update customer' });
+  }
+});
+
+app.delete('/api/customers/:id', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  try {
+    await prisma.customer.delete({ where: { id_customer: parseInt(id) } });
+    res.json({ message: 'Customer deleted' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete customer' });
+  }
+});
+
+// ─── ONLINE ORDER ENDPOINTS (Contactless) ─────────────────────────────────────
+// Public: customer places order via link
+app.post('/api/online-order', async (req, res) => {
+  const { customerName, customerPhone, customerEmail, customerAddress, orderType, orderNotes, items } = req.body;
+  if (!items || items.length === 0) return res.status(400).json({ error: 'Items required' });
+
+  try {
+    const totalAmount = items.reduce((sum: number, i: any) => sum + (safeNum(i.price) * safeNum(i.quantity)), 0);
+
+    // Save customer data (non-blocking)
+    if (customerName) {
+      prisma.customer.create({
+        data: {
+          name: customerName,
+          phone: customerPhone || null,
+          email: customerEmail || null,
+          address: customerAddress || null,
+          notes: 'Dari Toko Online'
+        }
+      }).catch(() => { });
+    }
+
+    const transaction = await prisma.$transaction(async (tx) => {
+      const queueNo = await getNextQueueNo(tx);
+      const trans = await tx.transaction.create({
+        data: {
+          orderType: orderType || 'Makan di tempat',
+          paymentType: 'pending',
+          totalAmount,
+          cashierName: '-',
+          customerName: customerName || 'Pelanggan Online',
+          status: 'pending',
+          notes: orderNotes || '',
+          queueNo,
+          items: {
+            create: items.map((item: any) => ({
+              menuName: item.name,
+              quantity: Math.round(safeNum(item.quantity)),
+              price: safeNum(item.price)
+            }))
+          }
+        } as any,
+        include: { items: true }
+      });
+
+      const dateFrag = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '');
+      const orderNo = `ONL-${dateFrag}${trans.id_transaction}`;
+
+      return await tx.transaction.update({
+        where: { id_transaction: trans.id_transaction },
+        data: { orderNo },
+        include: { items: true }
+      });
+    });
+
+    // Trigger Notification for New Online Order
+    notificationService.sendNewOnlineOrderAlert(
+      transaction.orderNo || '',
+      customerName || 'Pelanggan Online',
+      totalAmount,
+      items
+    );
+
+    res.json(transaction);
+  } catch (error) {
+    console.error("Online Order Error:", error);
+    res.status(500).json({ error: 'Failed to create online order' });
+  }
+});
+
+// Cashier: get pending online orders
+app.get('/api/online-orders/pending', authenticateToken, async (req, res) => {
+  try {
+    const orders = await prisma.transaction.findMany({
+      where: { orderNo: { startsWith: 'ONL-' }, status: { in: ['pending', 'confirmed'] } },
+      include: { items: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(orders);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch pending orders' });
+  }
+});
+
+// Cashier: update order status
+app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  const { status, paymentType } = req.body;
+  try {
+    const data: any = { status };
+    if (paymentType) data.paymentType = paymentType;
+    
+    // Set cashier name if it's currently empty/placeholder (common for online orders)
+    if (req.user && req.user.username) {
+      data.cashierName = req.user.username;
+    }
+
+    const updated = await prisma.transaction.update({
+      where: { id_transaction: parseInt(id) },
+      data,
+      include: { items: true }
+    });
+
+    // If completing, reduce stock
+    if (status === 'completed') {
+      for (const item of updated.items) {
+        const menu = await prisma.menu.findFirst({ where: { name: item.menuName } });
+        if (menu && menu.trackStock) {
+          const newStock = menu.stock - item.quantity;
+          await prisma.menu.update({ where: { id_menu: menu.id_menu }, data: { stock: newStock } });
+          await prisma.stockLog.create({
+            data: {
+              id_menu: menu.id_menu,
+              type: 'Penjualan',
+              amount: item.quantity,
+              resultStock: newStock,
+              notes: `Pesanan Online #${updated.orderNo}`
+            }
+          });
+          if (newStock <= 5) notificationService.sendLowStockAlert(menu.id_menu, menu.name, newStock);
+          if (newStock <= 0) notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, newStock);
+        }
+      }
+    }
+
+    res.json(updated);
+  } catch (error) {
+    console.error("Status Update Error:", error);
+    res.status(500).json({ error: 'Failed to update status' });
+  }
+});
+
+// Public: check order status
+app.get('/api/online-order/:orderNo', async (req, res) => {
+  try {
+    const order = await prisma.transaction.findUnique({
+      where: { orderNo: req.params.orderNo },
+      include: { items: true }
+    });
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch order' });
+  }
+});
+
+// ─── USER CRUD ENDPOINTS (ADMIN ONLY) ────────────────────────────────────────
+app.get('/api/users', authenticateToken, isAdmin, async (req, res) => {
+  try {
+    const users = await prisma.user.findMany({
+      select: { id_user: true, username: true, role: true, createdAt: true, updatedAt: true },
+      orderBy: { createdAt: 'asc' }
+    });
+    res.json(users);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+app.post('/api/users', authenticateToken, isAdmin, async (req: any, res: any) => {
+  const { username, password, role } = req.body;
+  if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+  try {
+    const existing = await prisma.user.findUnique({ where: { username } });
+    if (existing) return res.status(400).json({ error: 'Username already exists' });
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await prisma.user.create({
+      data: { username, password: hashedPassword, role: role || 'cashier' }
+    });
+    res.json({ id_user: user.id_user, username: user.username, role: user.role });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create user' });
+  }
+});
+
+app.put('/api/users/:id', authenticateToken, isAdmin, async (req: any, res: any) => {
+  const { id } = req.params;
+  const { username, password, role } = req.body;
+  try {
+    const data: any = {};
+    if (username) data.username = username;
+    if (role) data.role = role;
+    if (password) data.password = await bcrypt.hash(password, 10);
+    const user = await prisma.user.update({
+      where: { id_user: parseInt(id) },
+      data,
+      select: { id_user: true, username: true, role: true, createdAt: true, updatedAt: true }
+    });
+    res.json(user);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update user' });
+  }
+});
+
+app.delete('/api/users/:id', authenticateToken, isAdmin, async (req: any, res: any) => {
+  const { id } = req.params;
+  try {
+    const userId = parseInt(id);
+    // Prevent deleting the last admin
+    const user = await prisma.user.findUnique({ where: { id_user: userId } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role === 'admin') {
+      const adminCount = await prisma.user.count({ where: { role: 'admin' } });
+      if (adminCount <= 1) return res.status(400).json({ error: 'Tidak bisa menghapus admin terakhir' });
+    }
+    await prisma.user.delete({ where: { id_user: userId } });
+    res.json({ message: 'User deleted' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
+});
+
+// ─── EXPENSE CRUD ENDPOINTS ───────────────────────────────────────────────────
+app.get('/api/expenses', authenticateToken, async (req, res) => {
+  try {
+    const expenses = await prisma.expense.findMany({ orderBy: { date: 'desc' } });
+    res.json(expenses);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch expenses' });
+  }
+});
+
+app.post('/api/expenses', authenticateToken, async (req: any, res: any) => {
+  const { description, amount, date } = req.body;
+  if (!description || !amount) return res.status(400).json({ error: 'Description and amount required' });
+  try {
+    const expense = await prisma.expense.create({
+      data: {
+        description,
+        amount: safeNum(amount),
+        date: date ? new Date(date) : new Date()
+      }
+    });
+    res.json(expense);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create expense' });
+  }
+});
+
+app.delete('/api/expenses/:id', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  try {
+    await prisma.expense.delete({ where: { id_expense: parseInt(id) } });
+    res.json({ message: 'Expense deleted' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete expense' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Backend API listening on http://localhost:${PORT}`);
+});
