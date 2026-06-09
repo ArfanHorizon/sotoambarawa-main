@@ -39,7 +39,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
       if (data.user.role === 'cashier' || data.user.role === 'staff') {
         setError('Dialihkan ke POS Kasir...');
         setTimeout(() => {
-          window.location.href = 'http://localhost:5173';
+          window.location.href = 'https://soto-mobile.vercel.app';
         }, 1000);
         return;
       }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShoppingCart, LogIn, AlertCircle } from 'lucide-react';
 
-const API = 'http://localhost:3001';
+const API = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
 
 const LoginPage = ({ onLogin }) => {
   const [username, setUsername] = useState('');
@@ -32,7 +32,7 @@ const LoginPage = ({ onLogin }) => {
           // If admin logs into cashier app, they can stay or be redirected. 
           // User asked for "if admin directed to admin feature"
           if (window.location.port !== '3000') {
-             window.location.href = 'http://localhost:3000';
+             window.location.href = 'https://soto-admin-gamma.vercel.app';
              return;
           }
         }

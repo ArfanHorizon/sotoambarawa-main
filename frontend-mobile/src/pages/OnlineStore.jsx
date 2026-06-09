@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft, CheckCircle, Clock, Package, Download, User, Phone, Mail, MapPin, UtensilsCrossed, ShoppingBag, MessageSquare, Search, LayoutGrid, List, X, ArrowUpDown, ChevronDown, RefreshCw } from 'lucide-react'
 
-const API = import.meta.env.VITE_API_URL || window.location.origin
+const API = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
 // ─── Canvas receipt generator (same as cashier) ───
 function drawOnlineReceipt(order, customer) {
   const W = 600, PAD = 40, LINE_H = 28

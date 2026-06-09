@@ -1,4 +1,4 @@
-export const API_URL = import.meta.env.VITE_API_URL || (window.location.port === '3000' || window.location.port === '5173' ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
+export const API_URL = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
 
 export const EXPENSE_CATEGORIES = [
   'Aset dan Perlengkapan',
