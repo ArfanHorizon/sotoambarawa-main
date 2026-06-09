@@ -1,84 +1,176 @@
-import { useState, useMemo } from 'react'
-import { 
-  Search, Filter, Plus, Pencil, Package, List, LayoutGrid, Trash2, 
-  ChevronRight, ArrowUpDown, Edit3, X, AlertCircle, ShoppingCart 
-} from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import { Search, LayoutGrid, List, X, Pencil, ChevronDown, ArrowUpDown, Tag, Package, Plus } from 'lucide-react'
+import { fetchWithAuth } from '../utils/api'
 
-export default function KatalogList({ 
-  products, 
-  categories, 
-  onAddToCart, 
-  onAddProduct, 
-  onEditProduct,
-  onDeleteProduct 
-}) {
-  const [search, setSearch] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('all')
-  const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
-  const [sortBy, setSortBy] = useState('name') // 'name' | 'price' | 'stock'
+const SORT_OPTIONS = [
+  { id: 'default',    label: 'Urutan Terbaru' },
+  { id: 'name_asc',  label: 'Nama A–Z' },
+  { id: 'name_desc', label: 'Nama Z–A' },
+  { id: 'price_asc', label: 'Harga Terendah' },
+  { id: 'price_desc',label: 'Harga Tertinggi' },
+  { id: 'stock_asc', label: 'Stok Terendah' },
+  { id: 'stock_desc',label: 'Stok Terbanyak' },
+]
 
-  const filtered = useMemo(() => {
-    return products.filter(p => {
-      const matchSearch = p.name.toLowerCase().includes(search.toLowerCase())
-      const matchCat = selectedCategory === 'all' || p.category_id === selectedCategory
-      return matchSearch && matchCat
-    })
-  }, [products, search, selectedCategory])
+export default function KatalogList({ menus, categories, loading, onAddProductClick, onEditProductClick, onAddToCart }) {
+  const [viewMode, setViewMode]                 = useState('grid')
+  const [isSearchOpen, setIsSearchOpen]         = useState(false)
+  const [searchQuery, setSearchQuery]           = useState('')
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null)
+  const [sortBy, setSortBy]                     = useState('default')
+  const [isSortOpen, setIsSortOpen]             = useState(false)
+  const [localCategories, setLocalCategories]   = useState(categories)
 
-  const sorted = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name)
-      if (sortBy === 'price') return (a.price || 0) - (b.price || 0)
-      if (sortBy === 'stock') return (a.stock || 0) - (b.stock || 0)
-      return 0
-    })
-  }, [filtered, sortBy])
+  const dragItem = useRef(null)
+  const dragOverItem = useRef(null)
 
-  const onEditProductClick = (product) => {
-    onEditProduct(product)
+  useEffect(() => {
+    setLocalCategories(categories)
+  }, [categories])
+
+  if (loading) {
+    return (
+      <div className="flex flex-col h-full bg-white items-center justify-center py-20">
+        <div className="w-12 h-12 border-4 border-gray-100 border-t-[#001D3D] rounded-full animate-spin mb-4" />
+        <span className="text-[10px] text-gray-300 font-black uppercase tracking-[0.3em]">Menyiapkan Katalog...</span>
+      </div>
+    )
+  }
+
+  // ── Filter
+  const filtered = menus.filter(m => {
+    const matchesSearch   = m.name.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesCategory = selectedCategoryId ? m.id_category === selectedCategoryId : true
+    return matchesSearch && matchesCategory
+  })
+
+  // ── Sort
+  const sorted = [...filtered].sort((a, b) => {
+    const priceA = Number(a.priceDineIn || a.price || 0)
+    const priceB = Number(b.priceDineIn || b.price || 0)
+    const stockA = Number(a.stock ?? 999)
+    const stockB = Number(b.stock ?? 999)
+    const idA    = Number(a.id_menu || 0)
+    const idB    = Number(b.id_menu || 0)
+
+    switch (sortBy) {
+      case 'name_asc':   return a.name.localeCompare(b.name)
+      case 'name_desc':  return b.name.localeCompare(a.name)
+      case 'price_asc':  return priceA - priceB
+      case 'price_desc': return priceB - priceA
+      case 'stock_asc':  return stockA - stockB
+      case 'stock_desc': return stockB - stockA
+      default:           return idB - idA 
+    }
+  })
+
+  const activeSortLabel = SORT_OPTIONS.find(o => o.id === sortBy)?.label || 'Terbaru'
+
+  // ── Drag & Drop Category handlers
+  const handleDragStart = (e, index) => {
+    dragItem.current = index
+    e.dataTransfer.effectAllowed = "move"
+    e.target.style.opacity = "0.5"
+  }
+
+  const handleDragEnter = (e, index) => {
+    dragOverItem.current = index
+  }
+
+  const handleDragEnd = async (e) => {
+    e.target.style.opacity = "1"
+    if (dragItem.current === null || dragOverItem.current === null) return
+    if (dragItem.current === dragOverItem.current) return
+
+    const newList = [...localCategories]
+    const item = newList.splice(dragItem.current, 1)[0]
+    newList.splice(dragOverItem.current, 0, item)
+
+    setLocalCategories(newList)
+    dragItem.current = null
+    dragOverItem.current = null
+
+    try {
+      const reorders = newList.map((cat, idx) => ({
+        id_category: cat.id_category,
+        order: idx + 1
+      }))
+      await fetchWithAuth('/api/categories/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ reorders })
+      })
+    } catch (err) {
+      console.error('Failed to save category order', err)
+    }
   }
 
   return (
-    <div className="flex flex-col h-full bg-white relative overflow-hidden">
-      {/* Search & Filters — Fixed Header Style */}
-      <div className="shrink-0 p-4 space-y-3 bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-50">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 group">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-[#001D3D] transition-colors" size={16} />
-            <input
-              type="text"
-              placeholder="Search catalog..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-gray-50 border-transparent focus:bg-white focus:border-blue-100 rounded-xl py-2.5 pl-11 pr-4 text-xs font-black text-[#001D3D] placeholder-gray-300 transition-all shadow-inner group-hover:bg-gray-100/50"
-            />
-          </div>
-          <button 
-            onClick={() => setViewMode(v => v === 'grid' ? 'list' : 'grid')}
-            className="w-10 h-10 flex items-center justify-center bg-gray-50 rounded-xl text-[#001D3D] active:scale-90 transition-all border border-gray-100 shadow-sm"
-          >
-            {viewMode === 'grid' ? <List size={18} /> : <LayoutGrid size={18} />}
-          </button>
+    <div className="flex flex-col h-full bg-transparent select-none relative">
+      {/* Top Bar */}
+      <div className="shrink-0 bg-transparent z-20">
+        <div className="px-5 pt-5 flex items-center justify-between gap-4">
+           {!isSearchOpen ? (
+             <>
+               <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-[#001D3D] rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-900/10">
+                    <LayoutGrid size={20} />
+                  </div>
+                  <div>
+                    <h2 className="font-black text-lg tracking-tight leading-none mb-1">Menu Katalog</h2>
+                    <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest">{sorted.length} Produk Tersedia</p>
+                  </div>
+               </div>
+               <div className="flex items-center gap-2">
+                  <button onClick={() => setIsSearchOpen(true)} className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 hover:text-[#001D3D] transition-colors">
+                    <Search size={18} />
+                  </button>
+                  <button onClick={() => setViewMode(v => v === 'list' ? 'grid' : 'list')} className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 hover:text-[#001D3D] transition-colors">
+                    {viewMode === 'list' ? <LayoutGrid size={18} /> : <List size={18} />}
+                  </button>
+               </div>
+             </>
+           ) : (
+             <div className="flex-1 flex items-center bg-gray-50 border border-gray-100 rounded-2xl px-4 py-2 animate-in slide-in-from-top-2 duration-300">
+                <Search size={18} className="text-gray-300 mr-3" />
+                <input 
+                  autoFocus
+                  type="text" 
+                  placeholder="Cari menu soto..." 
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="flex-1 bg-transparent text-sm font-bold outline-none py-1.5 placeholder-gray-300"
+                />
+                <button onClick={() => { setIsSearchOpen(false); setSearchQuery('') }} className="p-1.5 text-gray-300 hover:text-gray-600 transition-colors">
+                  <X size={18} />
+                </button>
+             </div>
+           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        {/* Categories Carousel */}
+        <div className="flex flex-nowrap gap-3 px-5 py-6 overflow-x-auto no-scrollbar">
           <button
-            onClick={() => setSelectedCategory('all')}
-            className={`shrink-0 px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
-              selectedCategory === 'all'
-                ? 'bg-[#001D3D] text-white shadow-lg shadow-blue-900/20'
+            onClick={() => setSelectedCategoryId(null)}
+            className={`shrink-0 px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${
+              selectedCategoryId === null 
+                ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20' 
                 : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
             }`}
           >
-            All Items
+            Semua
           </button>
-          {categories.map(cat => (
+          {localCategories.map((cat, index) => (
             <button
               key={cat.id_category}
-              onClick={() => setSelectedCategory(cat.id_category)}
-              className={`shrink-0 px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
-                selectedCategory === cat.id_category
-                  ? 'bg-[#001D3D] text-white shadow-lg shadow-blue-900/20'
+              draggable
+              onDragStart={(e) => handleDragStart(e, index)}
+              onDragEnter={(e) => handleDragEnter(e, index)}
+              onDragEnd={handleDragEnd}
+              onDragOver={(e) => e.preventDefault()}
+              onClick={() => setSelectedCategoryId(selectedCategoryId === cat.id_category ? null : cat.id_category)}
+              className={`shrink-0 px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all relative ${
+                selectedCategoryId === cat.id_category 
+                  ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20' 
                   : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
               }`}
             >
@@ -88,34 +180,58 @@ export default function KatalogList({
         </div>
       </div>
 
-      {/* Product Feed */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-4 pb-32">
-        <div className="flex items-center justify-between mb-4">
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 bg-transparent">
+        {/* Filters & Sorting Info */}
+        <div className="flex items-center justify-between mb-6">
            <div className="flex items-center gap-2">
-              <div className="w-1 h-4 bg-[#ffc300] rounded-full" />
-              <h2 className="font-black text-[10px] text-gray-300 uppercase tracking-[0.3em]">
-                {filtered.length} Items Available
-              </h2>
+              <button 
+                onClick={() => setIsSortOpen(!isSortOpen)}
+                className="flex items-center gap-2 px-4 py-2 bg-gray-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-gray-500 hover:bg-gray-100 transition-all border border-transparent active:border-gray-200"
+              >
+                <ArrowUpDown size={12} />
+                {activeSortLabel}
+                <ChevronDown size={12} className={`transition-transform duration-300 ${isSortOpen ? 'rotate-180' : ''}`} />
+              </button>
+              
+              {isSortOpen && (
+                <div className="absolute left-5 top-[180px] z-[100] w-56 bg-white rounded-[2rem] shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200">
+                   <div className="p-4 border-b border-gray-50 bg-gray-50/50">
+                      <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Urutkan Berdasarkan</p>
+                   </div>
+                   <div className="py-2">
+                     {SORT_OPTIONS.map(opt => (
+                       <button
+                         key={opt.id}
+                         onClick={() => { setSortBy(opt.id); setIsSortOpen(false); }}
+                         className={`w-full text-left px-5 py-3.5 text-xs font-bold transition-colors flex items-center justify-between ${
+                           sortBy === opt.id ? 'bg-blue-50 text-[#001D3D]' : 'text-gray-600 hover:bg-gray-50'
+                         }`}
+                       >
+                         {opt.label}
+                         {sortBy === opt.id && <div className="w-1.5 h-1.5 rounded-full bg-[#001D3D]" />}
+                       </button>
+                     ))}
+                   </div>
+                </div>
+              )}
            </div>
-           <button 
-            onClick={onAddProduct}
-            className="flex items-center gap-2 bg-[#001D3D] text-white px-3 py-1.5 rounded-lg active:scale-95 transition-all shadow-xl shadow-blue-900/10 border border-blue-900 group"
-           >
-              <Plus size={14} className="group-hover:rotate-90 transition-transform" />
-              <span className="font-black uppercase tracking-widest text-[9px]">Add Item</span>
+           
+           <button onClick={onAddProductClick} className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center hover:bg-emerald-100 transition-colors shadow-sm">
+             <Plus size={20} />
            </button>
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center animate-in fade-in zoom-in-95 duration-700">
-             <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4 border-2 border-dashed border-gray-100">
-                <Package size={24} className="text-gray-200" />
+        {/* Items Container */}
+        {sorted.length === 0 ? (
+          <div className="py-20 text-center">
+             <div className="w-20 h-20 bg-gray-50 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
+                <Package size={32} className="text-gray-200" />
              </div>
-             <h3 className="font-black text-gray-400 text-xs uppercase tracking-[0.3em]">No Items Matched</h3>
-             <p className="text-[9px] text-gray-300 font-bold mt-2 uppercase tracking-widest">Refine your search or filters</p>
+             <p className="text-sm font-black text-gray-300 uppercase tracking-widest">Katalog Kosong</p>
           </div>
         ) : (
-          <div className={viewMode === 'grid' ? "grid grid-cols-2 gap-3" : "space-y-3"}>
+          <div className={viewMode === 'grid' ? "grid grid-cols-3 sm:grid-cols-4 gap-3" : "space-y-4"}>
             {sorted.map(menu => (
               viewMode === 'grid' 
                 ? <GridItem key={menu.id_menu} menu={menu} onClick={() => onAddToCart(menu)} onEdit={() => onEditProductClick(menu)} />
@@ -124,9 +240,6 @@ export default function KatalogList({
           </div>
         )}
       </div>
-
-      {/* Decorative Blur Background Elements */}
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-50/30 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2 pointer-events-none" />
     </div>
   )
 }
@@ -136,47 +249,47 @@ function GridItem({ menu, onClick, onEdit }) {
   const displayPrice = menu.priceDineIn || menu.price || 0
   
   return (
-    <div className={`relative group animate-in fade-in zoom-in-95 duration-700 ${isOutOfStock ? 'opacity-60' : ''}`}>
+    <div className={`relative group animate-in fade-in zoom-in-95 duration-500 ${isOutOfStock ? 'opacity-60' : ''}`}>
        <div 
         onClick={onClick}
-        className="w-full aspect-[5/4] bg-gray-50/80 rounded-lg border border-gray-100 overflow-hidden mb-2 relative cursor-pointer active:scale-[0.96] transition-all duration-300 shadow-sm hover:shadow-2xl hover:border-blue-100 group"
+        className="w-full aspect-square bg-gray-50 rounded-[1.5rem] border border-gray-100 overflow-hidden mb-2 relative group-active:scale-[0.97] transition-all shadow-sm hover:shadow-md"
        >
           {menu.image ? (
-            <img src={menu.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000" alt={menu.name} />
+            <img src={menu.image} className="w-full h-full object-cover" />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-white/50">
-               <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center mb-1 shadow-xl shadow-blue-900/5 group-hover:rotate-12 transition-transform duration-500">
-                 <Package size={16} className="text-gray-200" />
+            <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center">
+               <div className="w-8 h-8 bg-white rounded-xl flex items-center justify-center mb-1 shadow-sm">
+                 <Package size={14} className="text-gray-200" />
                </div>
-               <p className="text-[8px] font-black text-gray-300 uppercase tracking-tighter truncate w-full">{menu.name}</p>
+               <p className="text-[9px] font-black text-gray-300 uppercase tracking-tighter truncate w-full">{menu.name}</p>
             </div>
           )}
           
-          {/* Status Overlay */}
+          {/* Badge Stok */}
           {menu.trackStock && (
-            <div className={`absolute top-2 left-2 px-2 py-1 rounded text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-2xl border border-white/20 transition-all ${
+            <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-sm ${
               menu.stock <= 0 ? 'bg-rose-500/90 text-white' : 
-              menu.stock <= 5 ? 'bg-amber-400/90 text-[#001D3D]' :
-              'bg-[#001D3D]/80 text-white'
+              menu.stock <= 5 ? 'bg-amber-400/90 text-gray-900' :
+              'bg-emerald-500/90 text-white'
             }`}>
-              {menu.stock <= 0 ? 'Habis' : `${menu.stock} Pcs`}
+              {menu.stock <= 0 ? 'Habis' : `${menu.stock}`}
             </div>
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+          <div className="absolute inset-0 bg-black/0 group-active:bg-black/5 transition-colors" />
        </div>
 
-       <div className="px-1 relative">
-          <div className="flex justify-between items-start mb-0.5 gap-1.5">
-             <p onClick={onClick} className="font-black text-xs text-[#001D3D] leading-tight tracking-tight flex-1 cursor-pointer hover:text-blue-600 transition-colors line-clamp-1">{menu.name}</p>
-             <button 
-                onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                className="shrink-0 w-6 h-6 rounded-full bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-white transition-all active:scale-90 border border-transparent hover:border-gray-100"
-             >
-                <Pencil size={10} />
-             </button>
+       <div className="px-0.5 relative">
+          <p onClick={onClick} className="font-black text-[11px] text-gray-900 leading-tight mb-0.5 truncate">{menu.name}</p>
+          <div className="flex items-center justify-between">
+            <p className="font-black text-[11px] text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
+            <button 
+              onClick={(e) => { e.stopPropagation(); onEdit(); }}
+              className="w-6 h-6 rounded-full bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-blue-50 transition-all"
+            >
+              <Pencil size={10} />
+            </button>
           </div>
-          <p className="font-black text-xs text-[#001D3D]/60 tracking-tighter">Rp{displayPrice.toLocaleString('id-ID')}</p>
        </div>
     </div>
   )
@@ -188,45 +301,37 @@ function ListItem({ menu, onClick, onEdit }) {
 
   return (
     <div 
-      className={`flex items-center gap-4 p-3 rounded-xl border border-gray-100 bg-white hover:border-[#001D3D] transition-all duration-500 shadow-sm hover:shadow-2xl active:scale-[0.98] animate-in slide-in-from-right-8 duration-700 relative overflow-hidden group ${isOutOfStock ? 'opacity-60' : ''}`}
+      className={`flex items-center gap-5 p-4 rounded-[2rem] border border-gray-100 bg-white hover:border-blue-100 transition-all shadow-sm active:scale-[0.98] animate-in slide-in-from-right-4 duration-500 ${isOutOfStock ? 'opacity-60' : ''}`}
     >
-      <div className="absolute top-0 right-0 w-24 h-24 bg-gray-50 rounded-full blur-xl translate-x-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
-      
-      <div onClick={onClick} className="w-14 h-14 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border border-gray-100 cursor-pointer shadow-inner">
+      <div onClick={onClick} className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden border border-gray-100">
         {menu.image ? (
-          <img src={menu.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000" alt={menu.name} />
+          <img src={menu.image} className="w-full h-full object-cover" />
         ) : (
-          <Package size={24} className="text-gray-200 group-hover:scale-110 transition-transform duration-500" />
+          <Package size={24} className="text-gray-200" />
         )}
       </div>
 
-      <div onClick={onClick} className="flex-1 min-w-0 cursor-pointer relative z-10">
-        <p className="font-black text-sm text-[#001D3D] leading-none mb-2 tracking-tighter truncate group-hover:translate-x-1 transition-transform duration-300">{menu.name}</p>
+      <div onClick={onClick} className="flex-1 min-w-0">
+        <p className="font-black text-sm text-gray-900 leading-none mb-1.5 truncate">{menu.name}</p>
         <div className="flex items-center gap-2">
-          <span className="text-[8px] font-black text-blue-500 uppercase tracking-widest bg-blue-50/50 px-2 py-1 rounded-lg border border-blue-100/50">
-            {menu.categoryName || 'General'}
+          <span className="text-[9px] font-black text-blue-500 uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded-full">
+            {menu.categoryName || 'UMUM'}
           </span>
           {menu.trackStock && (
-            <div className="flex items-center gap-1 bg-gray-50 px-2 py-1 rounded-lg border border-gray-100">
-               <div className={`w-1 h-1 rounded-full ${menu.stock <= 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-               <span className={`text-[8px] font-black uppercase tracking-widest ${menu.stock <= 0 ? 'text-rose-500' : 'text-gray-400'}`}>
-                {menu.stock} Pcs
-              </span>
-            </div>
+            <span className={`text-[9px] font-black uppercase tracking-widest ${menu.stock <= 0 ? 'text-rose-500' : 'text-gray-300'}`}>
+              • {menu.stock} Stok
+            </span>
           )}
         </div>
       </div>
 
-      <div className="text-right flex items-center gap-4 shrink-0 relative z-10">
-        <div className="flex flex-col items-end">
-           <p className="text-[8px] font-black text-gray-300 uppercase tracking-widest mb-0.5">Price</p>
-           <p className="font-black text-base text-[#001D3D] tracking-tighter leading-none">Rp{displayPrice.toLocaleString('id-ID')}</p>
-        </div>
+      <div className="text-right flex items-center gap-4 shrink-0">
+        <p className="font-black text-sm text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
         <button 
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
-          className="w-9 h-9 rounded-lg bg-gray-50 flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#001D3D] transition-all duration-500 active:scale-90 border border-transparent hover:border-blue-900 shadow-sm"
+          className="w-10 h-10 rounded-2xl bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-blue-50 transition-all"
         >
-          <Pencil size={14} />
+          <Pencil size={16} />
         </button>
       </div>
     </div>

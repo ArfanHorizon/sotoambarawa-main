@@ -77,7 +77,7 @@ const DatePicker: React.FC<DatePickerProps> = ({ value, onChange }) => {
                             type="button"
                             key={day} 
                             onClick={() => handleDateClick(day)} 
-                            className={`p-2 rounded-md ${isSelected ? 'bg-green-600 text-white' : 'hover:bg-gray-100'}`}
+                            className={`p-2 rounded-md ${isSelected ? 'bg-emerald-600 text-white' : 'hover:bg-gray-100'}`}
                         >
                             {day}
                         </button>
@@ -101,7 +101,7 @@ const DatePicker: React.FC<DatePickerProps> = ({ value, onChange }) => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm text-left focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+        className="flex items-center justify-between w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm text-left focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
       >
         <div className="flex items-center">
             <CalendarIcon className="w-4 h-4 text-gray-500 mr-3" />

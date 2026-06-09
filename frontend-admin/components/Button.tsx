@@ -11,7 +11,7 @@ const Button: React.FC<ButtonProps> = ({ children, variant = 'primary', size = '
   const baseClasses = 'inline-flex items-center justify-center font-semibold text-center transition-colors duration-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2';
 
   const variantClasses = {
-    primary: 'bg-green-600 text-white hover:bg-green-700 focus:ring-green-500',
+    primary: 'bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-500',
     secondary: 'bg-gray-200 text-gray-700 hover:bg-gray-300 focus:ring-gray-400',
     danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
   };

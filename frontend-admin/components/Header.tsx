@@ -1,7 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import MenuIcon from './icons/MenuIcon';
-import UsersIcon from './icons/UsersIcon';
-import LogOutIcon from './icons/LogOutIcon';
+import { Menu, UserCircle2, LogOut, ChevronDown, Bell } from 'lucide-react';
 
 interface HeaderProps {
   toggleSidebar: () => void;
@@ -26,48 +24,64 @@ const Header: React.FC<HeaderProps> = ({ toggleSidebar, pageTitle, onLogout, use
   }, []);
 
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-20">
-      <div className="container flex items-center justify-between h-16 px-4 md:px-6 lg:px-8 mx-auto">
-        <div className="flex items-center">
+    <header className="sticky top-0 z-20 backdrop-blur-xl bg-white/70 border-b border-white/50 shadow-[0_4px_30px_rgba(0,0,0,0.02)]">
+      <div className="flex items-center justify-between h-20 px-6 lg:px-10 mx-auto">
+        <div className="flex items-center gap-4">
           <button
-            className="p-1 -ml-1 mr-3 rounded-md md:hidden text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500"
+            className="p-2 -ml-2 rounded-xl text-gray-500 hover:bg-white hover:text-emerald-600 hover:shadow-sm transition-all focus:outline-none"
             onClick={toggleSidebar}
             aria-label="Menu"
           >
-            <MenuIcon className="w-6 h-6" />
+            <Menu size={24} />
           </button>
-          <h1 className="text-xl md:text-2xl font-semibold text-gray-800">{pageTitle}</h1>
+          <div>
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent tracking-tight">{pageTitle}</h1>
+            <p className="text-xs font-medium text-gray-400 mt-0.5 hidden sm:block">Overview & Manajemen Sistem POS</p>
+          </div>
         </div>
         
-        <div className="relative" ref={dropdownRef}>
-          <button onClick={() => setDropdownOpen(prev => !prev)} className="flex items-center space-x-2 p-2 rounded-full hover:bg-gray-100">
-            <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
-              <UsersIcon className="w-4 h-4 text-green-700"/>
-            </div>
-            <div className="hidden sm:block text-left">
-              <span className="text-sm font-medium text-gray-700 block leading-tight">{username}</span>
-              <span className="text-[10px] text-gray-400 uppercase font-bold">{role}</span>
-            </div>
+        <div className="flex items-center gap-4">
+          <button className="p-2.5 rounded-full bg-white text-gray-500 hover:text-emerald-600 shadow-sm border border-gray-100 transition-all relative">
+            <Bell size={20} />
+            <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
           </button>
-          {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-50">
-              <div className="px-4 py-2 border-b border-gray-100 sm:hidden">
-                <p className="text-sm font-medium text-gray-800">{username}</p>
-                <p className="text-xs text-gray-400 uppercase">{role}</p>
+          
+          <div className="relative" ref={dropdownRef}>
+            <button 
+              onClick={() => setDropdownOpen(prev => !prev)} 
+              className="flex items-center gap-3 p-1.5 pr-3 rounded-full hover:bg-white border border-transparent hover:border-gray-100 hover:shadow-sm transition-all group"
+            >
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center border-2 border-white shadow-inner">
+                <UserCircle2 size={24} className="text-emerald-600" />
               </div>
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onLogout();
-                }}
-                className="flex items-center px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-              >
-                <LogOutIcon className="w-4 h-4 mr-3"/>
-                Logout
-              </a>
+              <div className="hidden sm:block text-left mr-1">
+                <span className="text-sm font-bold text-gray-800 block leading-tight">{username}</span>
+                <span className="text-[10px] text-emerald-600 uppercase font-bold tracking-wider">{role}</span>
+              </div>
+              <ChevronDown size={16} className={`text-gray-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+            
+            {/* Dropdown Menu */}
+            <div className={`absolute right-0 mt-3 w-56 bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl border border-white/50 py-2 z-50 transform transition-all duration-200 origin-top-right ${isDropdownOpen ? 'scale-100 opacity-100' : 'scale-95 opacity-0 pointer-events-none'}`}>
+              <div className="px-5 py-3 border-b border-gray-100/50 sm:hidden">
+                <p className="text-sm font-bold text-gray-800">{username}</p>
+                <p className="text-xs text-emerald-600 uppercase font-bold mt-0.5">{role}</p>
+              </div>
+              
+              <div className="px-3 py-2">
+                <button
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onLogout();
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl transition-colors"
+                >
+                  <LogOut size={18} />
+                  Keluar dari Sistem
+                </button>
+              </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </header>

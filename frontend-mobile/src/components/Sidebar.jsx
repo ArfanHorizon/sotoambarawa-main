@@ -7,10 +7,10 @@ import {
   Store,
   Users,
   ShoppingBag,
+  HeadphonesIcon,
   RotateCw,
   User as UserIcon,
-  LogOut,
-  LayoutDashboard
+  LogOut
 } from 'lucide-react'
 
 export default function Sidebar({ isOpen, onClose, onNavigate, currentView, onlineOrderCount = 0, onLogout, username }) {
@@ -24,114 +24,82 @@ export default function Sidebar({ isOpen, onClose, onNavigate, currentView, onli
       {/* Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-[300] backdrop-blur-sm transition-opacity animate-in fade-in duration-300"
+          className="fixed inset-0 bg-black/50 z-[100] transition-opacity"
           onClick={onClose}
         />
       )}
 
       {/* Drawer */}
       <div
-        className={`fixed inset-y-0 left-0 w-[300px] bg-white z-[310] shadow-[10px_0_40px_rgba(0,0,0,0.1)] transform transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] flex flex-col shrink-0 ${
+        className={`fixed inset-y-0 left-0 w-[280px] bg-white/90 backdrop-blur-xl border-r border-white/50 z-[110] shadow-[0_0_40px_rgba(0,0,0,0.05)] transform transition-transform duration-300 ease-in-out flex flex-col shrink-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Header Section */}
-        <div className="p-8 pb-6 shrink-0 relative bg-gradient-to-br from-[#001D3D] to-[#003566] text-white overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl translate-x-1/2 -translate-y-1/2" />
-          
+        {/* Top Section */}
+        <div className="p-5 border-b border-gray-100 flex-shrink-0 relative">
           <button
             onClick={onClose}
-            className="absolute top-6 right-6 p-2 text-white/60 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-all"
+            className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 rounded-full transition-colors"
             aria-label="Tutup sidebar"
           >
             <X size={18} />
           </button>
 
-          <div className="relative z-10">
-             <div className="flex items-center gap-2 mb-6">
-                <div className="w-8 h-8 bg-white rounded-xl flex items-center justify-center text-[#001D3D] shadow-lg">
-                   <Store size={18} strokeWidth={3} />
-                </div>
-                <h2 className="font-black text-sm uppercase tracking-[0.2em] opacity-80">Soto Ambarawa</h2>
-             </div>
+          {/* Outlet */}
+          <button className="flex items-center justify-between bg-gray-50 hover:bg-gray-100 px-4 py-2.5 rounded-full w-[85%] border border-gray-100 transition-colors mb-5">
+            <span className="text-xs font-bold text-gray-600">Outlet: <span className="text-gray-900">Soto Bening</span></span>
+            <ChevronRight size={14} strokeWidth={3} className="text-gray-900" />
+          </button>
 
-             <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 backdrop-blur-md shadow-inner">
-                  <UserIcon size={24} className="text-blue-200" strokeWidth={2.5} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-blue-200 mb-0.5">Administrator</p>
-                  <h3 className="font-black text-lg leading-tight truncate">{username || 'Kasir'}</h3>
-                </div>
-             </div>
+          {/* User */}
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 ring-4 ring-emerald-500/10 shrink-0">
+              <UserIcon size={26} strokeWidth={2.5} />
+            </div>
+            <div className="flex flex-col">
+              <span className="font-black text-gray-800 text-lg leading-tight truncate max-w-[150px]">{username || 'Kasir'}</span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Soto Bening POS</span>
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Menu Items */}
-        <div className="flex-1 overflow-y-auto py-6 no-scrollbar">
-          <div className="px-4 space-y-1.5">
-            <p className="px-4 mb-3 text-[10px] font-black text-gray-300 uppercase tracking-[0.3em]">Menu Utama</p>
-            
-            <MenuItem 
-              icon={<LayoutDashboard />} 
-              label="Katalog Kasir" 
-              active={currentView === 'main'} 
-              onClick={() => handleNav('main')} 
-            />
-            <MenuItem 
-              icon={<FileText />} 
-              label="Riwayat Transaksi" 
-              active={currentView === 'history'} 
-              onClick={() => handleNav('history')} 
-            />
-            <MenuItem 
-              icon={<SlidersHorizontal />} 
-              label="Manajemen Menu" 
-              active={currentView === 'products'} 
-              onClick={() => handleNav('products')} 
-            />
-            
-            <p className="px-4 mt-8 mb-3 text-[10px] font-black text-gray-300 uppercase tracking-[0.3em]">Operasional</p>
-            
-            <MenuItem 
-              icon={<Users />} 
-              label="Data Pelanggan" 
-              active={currentView === 'customers'} 
-              onClick={() => handleNav('customers')} 
-            />
+        <div className="flex-1 overflow-y-auto py-2 no-scrollbar">
+          <nav className="flex flex-col">
+            <MenuItem icon={<Calculator />} label="Kasir" active={currentView === 'main'} onClick={() => handleNav('main')} />
+            <MenuItem icon={<FileText />} label="Riwayat Transaksi" active={currentView === 'history'} onClick={() => handleNav('history')} />
+            <MenuItem icon={<SlidersHorizontal />} label="Kelola Produk" active={currentView === 'products'} onClick={() => handleNav('products')} />
+            <MenuItem icon={<Store />} label="Kelola Toko" active={currentView === 'store'} onClick={() => handleNav('store')} />
+            <MenuItem icon={<Users />} label="Pelanggan" active={currentView === 'customers'} onClick={() => handleNav('customers')} />
             <MenuItem
               icon={<ShoppingBag />}
               label="Toko Online"
               active={currentView === 'online-orders'}
-              badge={onlineOrderCount > 0 && onlineOrderCount}
+              badge={onlineOrderCount > 0 && <span className="bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full animate-pulse">{onlineOrderCount}</span>}
               onClick={() => handleNav('online-orders')}
             />
-            <MenuItem 
-              icon={<Store />} 
-              label="Kelola Cabang" 
-              active={currentView === 'store'} 
-              onClick={() => handleNav('store')} 
-            />
-          </div>
+            <div className="mt-4 border-t border-gray-50 pt-2">
+               <MenuItem icon={<LogOut className="text-red-500" />} label="Keluar Sesi" onClick={onLogout} />
+            </div>
+          </nav>
         </div>
 
         {/* Footer */}
-        <div className="p-6 mt-auto border-t border-gray-50 bg-gray-50/30">
-          <button 
-            onClick={onLogout}
-            className="w-full flex items-center gap-4 p-4 rounded-2xl text-rose-500 hover:bg-rose-50 transition-all font-black text-xs uppercase tracking-widest"
-          >
-            <LogOut size={18} />
-            Keluar Aplikasi
-          </button>
-          
-          <div className="mt-6 flex items-center justify-between px-2">
-            <div className="flex flex-col">
-               <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">Versi Aplikasi</span>
-               <span className="text-[10px] font-bold text-gray-400">1.0.0-Premium</span>
+        <div className="p-5 border-t border-gray-100 flex-shrink-0 bg-gray-50/50">
+          <div className="flex items-start gap-3 mb-2 text-gray-500">
+            <RotateCw size={14} className="mt-0.5 shrink-0" />
+            <div>
+              <p className="text-[11px] font-bold text-gray-800">Pembaruan Terakhir:</p>
+              <p className="text-[11px]">{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</p>
             </div>
-            <RotateCw size={14} className="text-gray-200" />
           </div>
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">SOTO BENING POS v1.0.0</p>
         </div>
       </div>
     </>
@@ -142,30 +110,23 @@ function MenuItem({ icon, label, badge, active, onClick }) {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center justify-between p-4 rounded-2xl transition-all w-full text-left group ${
-        active 
-          ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20' 
-          : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+      className={`w-full group flex items-center justify-between px-4 py-3.5 mb-1.5 rounded-2xl transition-all duration-300 font-medium ${
+        active
+          ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-700 shadow-sm border border-emerald-500/20 mx-2 w-[calc(100%-16px)]'
+          : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent mx-2 w-[calc(100%-16px)]'
       }`}
     >
-      <div className="flex items-center gap-4">
-        <div className={`shrink-0 transition-transform group-active:scale-90 ${active ? 'text-blue-200' : 'text-gray-300 group-hover:text-[#001D3D]'}`}>
+      <div className="flex items-center gap-3.5">
+        <div className={`p-2 rounded-xl transition-colors ${
+          active ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-100 text-gray-500 group-hover:bg-white group-hover:shadow-sm'
+        }`}>
           {icon}
         </div>
-        <span className={`text-[13px] tracking-tight ${active ? 'font-black' : 'font-bold'}`}>
+        <span className={`tracking-wide text-[15px] ${active ? 'font-bold' : ''}`}>
           {label}
         </span>
       </div>
-      
-      {badge ? (
-        <span className={`min-w-[20px] h-5 flex items-center justify-center text-[10px] font-black rounded-lg px-1.5 ${
-          active ? 'bg-white/20 text-white' : 'bg-rose-500 text-white shadow-lg shadow-rose-500/20 animate-pulse'
-        }`}>
-          {badge}
-        </span>
-      ) : (
-        <ChevronRight size={14} className={`transition-all ${active ? 'text-white opacity-40' : 'text-gray-200 opacity-0 group-hover:opacity-100'}`} />
-      )}
+      {badge ? badge : (active && <ChevronRight size={18} className="text-emerald-500" />)}
     </button>
   )
 }

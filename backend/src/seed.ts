@@ -30,19 +30,20 @@ async function main() {
 
   console.log('Seed users created.');
 
-  // Menus
-  const menus = await prisma.menu.createMany({
-    data: [
-      { name: 'Soto Bening Daging sapi', categoryName: 'Makanan', price: 15000, stock: 100 },
-      { name: 'Soto Bening Daging Ayam', categoryName: 'Makanan', price: 12000, stock: 100 },
-      { name: 'Es Teh Manis', categoryName: 'Minuman', price: 5000, stock: 200 },
-      { name: 'Es Jeruk', categoryName: 'Minuman', price: 6000, stock: 200 },
-      { name: 'Sate Usus', categoryName: 'Tambahan', price: 2000, stock: 50 },
-      { name: 'Tempe Mendoan', categoryName: 'Tambahan', price: 1500, stock: 50 },
-    ],
-  });
+  const menuData = [
+    { name: 'Soto Bening Daging sapi', categoryName: 'Makanan', price: 15000, stock: 100 },
+    { name: 'Soto Bening Daging Ayam', categoryName: 'Makanan', price: 12000, stock: 100 },
+    { name: 'Es Teh Manis', categoryName: 'Minuman', price: 5000, stock: 200 },
+    { name: 'Es Jeruk', categoryName: 'Minuman', price: 6000, stock: 200 },
+    { name: 'Sate Usus', categoryName: 'Tambahan', price: 2000, stock: 50 },
+    { name: 'Tempe Mendoan', categoryName: 'Tambahan', price: 1500, stock: 50 },
+  ];
 
-  console.log('Seed menus created:', menus.count);
+  for (const m of menuData) {
+    await prisma.menu.create({ data: m });
+  }
+
+  console.log('Seed menus created:', menuData.length);
 }
 
 main()

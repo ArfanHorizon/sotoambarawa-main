@@ -161,18 +161,18 @@ const UsersPage: React.FC = () => {
           )}
           <div>
             <label className="block mb-2 text-sm font-medium text-gray-900">Username</label>
-            <input type="text" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-green-500 focus:border-green-500 block w-full p-2.5" required />
+            <input type="text" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5" required />
           </div>
           <div>
             <label className="block mb-2 text-sm font-medium text-gray-900">Role</label>
-            <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-green-500 focus:border-green-500 block w-full p-2.5">
+            <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5">
               <option value="cashier">Kasir</option>
               <option value="admin">Admin</option>
             </select>
           </div>
           <div>
             <label className="block mb-2 text-sm font-medium text-gray-900">Password</label>
-            <input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={editingUser ? 'Kosongkan jika tidak ganti' : 'Wajib diisi'} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-green-500 focus:border-green-500 block w-full p-2.5" required={!editingUser} />
+            <input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={editingUser ? 'Kosongkan jika tidak ganti' : 'Wajib diisi'} className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5" required={!editingUser} />
           </div>
           <div className="flex justify-end pt-4 space-x-3 border-t mt-6">
             <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>Batal</Button>

@@ -1,49 +1,46 @@
-import { Menu, ShoppingBag, ReceiptText } from 'lucide-react'
+import { Menu, ReceiptText, ShoppingBag } from 'lucide-react'
 
 export default function TopHeader({ title = 'Soto Bening', onMenuClick, onCartClick, cartCount = 0, onlineOrderCount = 0, onOnlineOrdersClick }) {
   return (
-    <header className="flex justify-between items-center px-6 py-4 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[200] safe-top">
-      <div className="flex items-center gap-4 text-gray-900">
+    <header className="flex justify-between items-center px-4 py-3 bg-white/70 backdrop-blur-xl border-b border-white/50 shadow-[0_4px_30px_rgba(0,0,0,0.03)] shrink-0 sticky top-0 z-50 safe-top">
+      <div className="flex items-center gap-1 text-gray-800">
         <button
           onClick={onMenuClick}
-          className="w-10 h-10 flex items-center justify-center hover:bg-gray-50 active:scale-90 rounded-xl transition-all text-gray-400"
+          className="p-2 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
           aria-label="Buka Menu"
         >
-          <Menu size={24} strokeWidth={2.5} />
+          <Menu size={22} strokeWidth={2.5} />
         </button>
-        <div className="flex flex-col">
-           <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">
-             {title}
-           </h1>
-           <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Ambarawa Branch</p>
-        </div>
+        <h1 className="font-black text-lg tracking-tight bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent ml-1">
+          {title}
+        </h1>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
         {/* Online Orders */}
         <button
           onClick={onOnlineOrdersClick}
-          className="relative w-10 h-10 flex items-center justify-center bg-gray-50 hover:bg-amber-50 text-gray-400 hover:text-amber-500 rounded-xl transition-all group border border-gray-100"
+          className="relative p-2 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
           aria-label={`Pesanan Online (${onlineOrderCount})`}
         >
-          <ShoppingBag size={20} strokeWidth={2.2} className="group-active:scale-90 transition-transform" />
+          <ShoppingBag size={20} strokeWidth={2} />
           {onlineOrderCount > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 border-2 border-white rounded-lg flex items-center justify-center text-[10px] font-black text-white shadow-lg shadow-rose-500/20 animate-pulse">
-              {onlineOrderCount > 9 ? '9+' : onlineOrderCount}
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-red-500 border-2 border-white rounded-full flex items-center justify-center text-[9px] font-black text-white px-1 animate-pulse">
+              {onlineOrderCount > 99 ? '99+' : onlineOrderCount}
             </span>
           )}
         </button>
 
-        {/* Cart Button */}
+        {/* Cart */}
         <button
           onClick={onCartClick}
-          className="relative w-10 h-10 flex items-center justify-center bg-[#ffc300] text-[#001D3D] rounded-xl transition-all shadow-lg shadow-amber-400/20 active:scale-90 border border-amber-300"
+          className="relative p-2 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
           aria-label={`Keranjang (${cartCount} item)`}
         >
-          <ReceiptText size={20} strokeWidth={2.2} />
+          <ReceiptText size={22} strokeWidth={2} />
           {cartCount > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#001D3D] border-2 border-white rounded-lg flex items-center justify-center text-[10px] font-black text-white shadow-lg shadow-blue-900/20">
-              {cartCount > 9 ? '9+' : cartCount}
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-yellow-400 border-2 border-white rounded-full flex items-center justify-center text-[9px] font-black text-black px-1">
+              {cartCount > 99 ? '99+' : cartCount}
             </span>
           )}
         </button>

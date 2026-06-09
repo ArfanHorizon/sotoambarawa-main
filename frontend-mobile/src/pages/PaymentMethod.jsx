@@ -1,92 +1,93 @@
 import { useState } from 'react'
-import { ChevronLeft, Delete, Wallet, QrCode, CreditCard, CheckCircle2, Sparkles, Banknote, Landmark, Smartphone, ArrowRight, ShieldCheck, Info } from 'lucide-react'
+import { ChevronLeft, Delete, Wallet, QrCode, CreditCard, CheckCircle2 } from 'lucide-react'
 
 // ─── Payment Provider Logo Components ───────────────────────────────
+// Styled text logos that match actual brand identities
 
 function LogoQRIS() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-lg shadow-blue-500/20">
-      <QrCode size={24} className="text-white" />
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl">
+      <QrCode size={22} className="text-white" />
     </div>
   )
 }
 
 function LogoShopeePay() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-500 to-red-500 rounded-2xl shadow-lg shadow-orange-500/20">
-      <span className="text-white font-black text-xs leading-none">S<span className="text-[10px]">Pay</span></span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-500 to-red-500 rounded-xl">
+      <span className="text-white font-black text-[11px] leading-none">S<span className="text-[9px]">Pay</span></span>
     </div>
   )
 }
 
 function LogoOVO() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-600 to-purple-800 rounded-2xl shadow-lg shadow-purple-500/20">
-      <span className="text-white font-black text-base tracking-tight">OVO</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-600 to-purple-800 rounded-xl">
+      <span className="text-white font-black text-sm tracking-tight">OVO</span>
     </div>
   )
 }
 
 function LogoDANA() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-cyan-500 rounded-2xl shadow-lg shadow-blue-400/20">
-      <span className="text-white font-black text-xs tracking-tight">DANA</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl">
+      <span className="text-white font-black text-[11px] tracking-tight">DANA</span>
     </div>
   )
 }
 
 function LogoGoPay() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 rounded-2xl shadow-lg shadow-emerald-500/20">
-      <span className="text-white font-black text-xs tracking-tight">Go<span className="font-normal">Pay</span></span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl">
+      <span className="text-white font-black text-[11px] tracking-tight">Go<span className="font-normal">Pay</span></span>
     </div>
   )
 }
 
 function LogoLinkAja() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-red-500 to-red-700 rounded-2xl shadow-lg shadow-red-500/20">
-      <span className="text-white font-black text-[10px] leading-tight text-center">Link<br/>Aja</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-red-500 to-red-700 rounded-xl">
+      <span className="text-white font-black text-[9px] leading-tight text-center">Link<br/>Aja</span>
     </div>
   )
 }
 
 function LogoBCA() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#0057A0] to-[#003B5C] rounded-2xl shadow-lg shadow-blue-900/20">
-      <span className="text-white font-black text-xs tracking-wider">BCA</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-800 to-blue-950 rounded-xl">
+      <span className="text-white font-black text-[11px] tracking-wider">BCA</span>
     </div>
   )
 }
 
 function LogoMandiri() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#003B5C] to-[#FDB913] rounded-2xl shadow-lg shadow-yellow-500/20">
-      <span className="text-white font-black text-[10px] tracking-tight drop-shadow">MDR</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-700 to-yellow-500 rounded-xl">
+      <span className="text-white font-black text-[9px] tracking-tight drop-shadow">MDR</span>
     </div>
   )
 }
 
 function LogoBNI() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#FF6600] to-[#E55B00] rounded-2xl shadow-lg shadow-orange-500/20">
-      <span className="text-white font-black text-xs tracking-wider">BNI</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl">
+      <span className="text-white font-black text-[11px] tracking-wider">BNI</span>
     </div>
   )
 }
 
 function LogoBRI() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#00529C] to-[#003B5C] rounded-2xl shadow-lg shadow-blue-800/20">
-      <span className="text-white font-black text-xs tracking-wider">BRI</span>
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-blue-800 rounded-xl">
+      <span className="text-white font-black text-[11px] tracking-wider">BRI</span>
     </div>
   )
 }
 
 function LogoGeneric() {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-400 to-gray-500 rounded-2xl shadow-lg shadow-gray-500/20">
-      <CreditCard size={22} className="text-white" />
+    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-400 to-gray-500 rounded-xl">
+      <CreditCard size={18} className="text-white" />
     </div>
   )
 }
@@ -105,8 +106,7 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   const handlePress = (val) => {
     setReceivedAmount(prev => {
       if (prev === '0') return val !== '0' && val !== '000' ? val : '0'
-      if (prev.length < 10) return prev + val
-      return prev
+      return prev + val
     })
   }
 
@@ -132,140 +132,106 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   const quickAmounts = [10000, 20000, 50000, 100000]
 
   return (
-    <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
-
+    <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans">
       {/* Header */}
-      <header className="flex items-center gap-3 px-5 py-4 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-        <button onClick={onBack} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-1" aria-label="Back">
-          <ChevronLeft size={24} strokeWidth={2.5} className="text-[#001D3D]" />
+      <header className="flex items-center gap-3 px-5 py-3.5 bg-white border-b border-gray-200/60 shrink-0 safe-top">
+        <button onClick={onBack} className="p-1.5 hover:bg-gray-100 rounded-full transition-colors -ml-1.5" aria-label="Kembali">
+          <ChevronLeft size={22} strokeWidth={2.5} />
         </button>
-        <div className="flex flex-col">
-           <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-1">Transaction Portal</h1>
-           <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Select Payment Settlement</p>
-        </div>
-        <div className="ml-auto">
-           <div className="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center text-[#001D3D]">
-              <ShieldCheck size={18} />
-           </div>
-        </div>
+        <h1 className="font-black text-base tracking-tight">Metode Pembayaran</h1>
       </header>
 
-      {/* Immersive Billing Card */}
-      <div className="px-6 mt-6 mb-5">
-        <div className="bg-[#ffc300] rounded-[2rem] p-7 text-[#001D3D] shadow-2xl shadow-amber-400/20 relative overflow-hidden group border border-amber-300">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/20 rounded-full blur-3xl translate-x-1/2 -translate-y-1/2 group-hover:scale-125 transition-transform duration-1000" />
-          <div className="flex items-center gap-2.5 mb-3 opacity-50">
-             <Sparkles size={12} className="text-[#001D3D]" />
-             <p className="text-[9px] font-black uppercase tracking-[0.4em]">Final Payable Total</p>
-          </div>
-          <div className="flex items-baseline gap-2 relative z-10">
-             <span className="text-xl font-black text-[#001D3D]/30 uppercase">Rp</span>
-             <h2 className="text-4xl font-black tracking-tighter animate-in fade-in slide-in-from-left duration-700">
-               {totalAmount.toLocaleString('id-ID')}
-             </h2>
-          </div>
-          <div className="mt-6 flex items-center justify-between pt-5 border-t border-[#001D3D]/10 relative z-10">
-             <div className="flex items-center gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#001D3D] shadow-[0_0_8px_rgba(0,29,61,0.4)]" />
-                <span className="text-[9px] font-black uppercase tracking-widest text-[#001D3D]/60">Secure Checkout</span>
-             </div>
-             <p className="text-[9px] font-black uppercase tracking-widest text-[#001D3D]/40">#TRX-{Date.now().toString().slice(-6)}</p>
-          </div>
-        </div>
+      {/* Total Bill Card */}
+      <div className="mx-4 mt-4 mb-3 bg-gradient-to-br from-[#001D3D] to-[#003566] rounded-2xl px-5 py-4 text-white shadow-lg shadow-blue-900/20">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-200/80 mb-0.5">Total Tagihan</p>
+        <p className="text-3xl font-black tracking-tight">Rp{totalAmount.toLocaleString('id-ID')}</p>
       </div>
 
-      {/* Sophisticated Tabs */}
-      <div className="flex mx-6 bg-gray-50 rounded-xl p-1 shrink-0 border border-gray-100 relative z-10">
+      {/* Tabs */}
+      <div className="flex mx-4 bg-gray-200/60 rounded-xl p-1 shrink-0">
         {['tunai', 'nontunai'].map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-3 text-[9px] font-black uppercase tracking-[0.2em] rounded-lg transition-all duration-500 ${
+            className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${
               activeTab === tab
-                ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20'
-                : 'text-gray-300 hover:text-gray-500'
+                ? 'bg-white text-[#001D3D] shadow-sm'
+                : 'text-gray-400 hover:text-gray-600'
             }`}
           >
-            {tab === 'tunai' ? 'Cash Settlement' : 'Digital Payment'}
+            {tab === 'tunai' ? 'Tunai' : 'Non Tunai'}
           </button>
         ))}
       </div>
 
-      {/* Dynamic Settlement Content */}
-      <div className="flex-1 overflow-y-auto no-scrollbar mt-4 relative z-10">
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto no-scrollbar mt-3">
         {activeTab === 'tunai' ? (
-          <div className="flex flex-col h-full animate-in fade-in duration-500">
+          <div className="flex flex-col h-full">
             {/* Amount display area */}
-            <div className="flex-1 flex flex-col items-center justify-center px-6 py-4 gap-8">
-              {/* Quick Denominations */}
+            <div className="flex-1 flex flex-col items-center justify-center px-5 py-4 gap-5">
+              {/* Quick Cash Buttons */}
               <div className="flex flex-wrap justify-center gap-2 max-w-md w-full">
                 <button
                   onClick={() => setReceivedAmount(totalAmount.toString())}
-                  className="flex items-center gap-2 bg-[#001D3D] text-white rounded-lg px-4 py-2.5 active:scale-95 transition-all shadow-xl shadow-blue-900/10 border border-blue-900 group"
+                  className="flex items-center gap-1.5 bg-[#001D3D] text-white rounded-xl px-4 py-2.5 active:scale-95 transition-all shadow-sm"
                 >
-                  <Wallet size={14} className="group-hover:rotate-12 transition-transform" />
-                  <span className="font-black uppercase tracking-widest text-[9px]">Exact</span>
+                  <Wallet size={14} />
+                  <span className="font-black uppercase tracking-wider text-[10px]">Uang Pas</span>
                 </button>
                 {quickAmounts.map(amt => (
                   <button
                     key={amt}
                     onClick={() => setReceivedAmount(amt.toString())}
-                    className={`rounded-lg px-4 py-2.5 text-[9px] font-black transition-all active:scale-95 border-2 ${
+                    className={`rounded-xl px-3.5 py-2.5 text-[10px] font-black transition-all active:scale-95 border ${
                       received === amt
-                        ? 'border-[#001D3D] bg-blue-50 text-[#001D3D] shadow-lg'
-                        : 'border-gray-50 bg-white text-gray-400 hover:border-gray-200'
+                        ? 'border-[#001D3D] bg-blue-50 text-[#001D3D]'
+                        : 'border-gray-200 bg-white text-gray-600 hover:border-[#001D3D] hover:text-[#001D3D]'
                     }`}
                   >
-                    {amt >= 1000 ? `${amt / 1000}K` : amt}
+                    {amt >= 1000 ? `${amt / 1000}rb` : amt}
                   </button>
                 ))}
               </div>
 
-              {/* Received Diagnostics */}
-              <div className="text-center space-y-2">
-                <div className="inline-flex items-center gap-2 bg-gray-50 px-4 py-1.5 rounded-full border border-gray-100">
-                   <Banknote size={12} className="text-blue-400" />
-                   <p className="text-[10px] font-black uppercase tracking-widest text-gray-300">Amount Received</p>
-                </div>
-                <h3 className={`text-4xl font-black tracking-tighter transition-all duration-500 ${received > 0 ? 'text-[#001D3D]' : 'text-gray-100'}`}>
-                  {received.toLocaleString('id-ID')}
-                </h3>
+              {/* Received Amount Display */}
+              <div className="text-center">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1">Uang Diterima</p>
+                <p className={`text-4xl font-black tracking-tight transition-colors ${received > 0 ? 'text-gray-900' : 'text-gray-300'}`}>
+                  Rp{received.toLocaleString('id-ID')}
+                </p>
               </div>
 
-              {/* Dynamic Change Indicator */}
+              {/* Change Display */}
               {isEnough && received > 0 && (
-                <div className="bg-emerald-50 rounded-[1.5rem] px-8 py-4 text-center border-2 border-emerald-100 shadow-xl shadow-emerald-900/5 animate-in zoom-in-95 duration-500 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-12 h-12 bg-white rounded-full blur-xl opacity-50" />
-                  <p className="text-[9px] font-black text-emerald-600 uppercase tracking-[0.3em] mb-1 relative z-10">Balance Change</p>
-                  <p className="text-2xl font-black text-emerald-600 relative z-10 tracking-tighter">Rp{change.toLocaleString('id-ID')}</p>
+                <div className="bg-emerald-50 border border-emerald-200/60 rounded-2xl px-6 py-3.5 text-center">
+                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mb-0.5">Kembalian</p>
+                  <p className="text-2xl font-black text-emerald-600">Rp{change.toLocaleString('id-ID')}</p>
                 </div>
               )}
             </div>
 
-            {/* Professional Ergonomic Keypad */}
-            <div className="bg-white px-6 pb-12 pt-4 relative z-20">
+            {/* Numpad - responsive sizing */}
+            <div className="bg-white border-t border-gray-200/60 shrink-0">
               <div className="max-w-md mx-auto">
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4">
                   {[1, 2, 3].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
-                  <NumBtn icon={<Delete size={20} />} onClick={handleDelete} isSecondary rowSpan={2} />
+                  <NumBtn icon={<Delete size={20} className="text-gray-400" />} onClick={handleDelete} rowSpan={2} />
                   {[4, 5, 6].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
                   {[7, 8, 9].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
                   <button
                     onClick={handleLanjut}
                     disabled={!isEnough}
-                    className={`row-span-2 rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase transition-all flex flex-col items-center justify-center gap-2 shadow-2xl ${
+                    className={`row-span-2 font-black text-xs sm:text-sm tracking-widest transition-all flex items-center justify-center gap-1.5 rounded-none ${
                       isEnough
-                        ? 'bg-[#001D3D] text-white shadow-blue-900/30 hover:scale-[1.02] active:scale-95 group'
-                        : 'bg-gray-50 text-gray-200 cursor-not-allowed opacity-50'
+                        ? 'bg-[#001D3D] text-white hover:bg-[#002d5e] active:scale-[0.98]'
+                        : 'bg-gray-100 text-gray-300 cursor-not-allowed'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${isEnough ? 'bg-white/10 group-hover:rotate-12' : 'bg-gray-100'}`}>
-                       <CheckCircle2 size={20} />
-                    </div>
-                    <span>Confirm</span>
+                    <CheckCircle2 size={15} />
+                    <span>BAYAR</span>
                   </button>
-                  <NumBtn label="C" onClick={() => setReceivedAmount('0')} isSecondary />
+                  <NumBtn label="C" onClick={() => setReceivedAmount('0')} isSpecial />
                   <NumBtn label="0" onClick={() => handlePress('0')} />
                   <NumBtn label="000" onClick={() => handlePress('000')} />
                 </div>
@@ -273,25 +239,25 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
             </div>
           </div>
         ) : (
-          <div className="px-6 pb-40 space-y-10 max-w-2xl mx-auto animate-in fade-in duration-500">
-            <PaySection title="Universal QR Registry" icon={<QrCode size={16} />}>
+          <div className="px-4 pb-28 space-y-6 max-w-2xl mx-auto">
+            <PaySection title="QRIS" icon={<QrCode size={14} />}>
               <ProviderBtn
-                label="Dynamic QRIS"
+                label="QRIS"
                 logo={<LogoQRIS />}
                 selected={selectedProvider?.id === 'qris'}
-                badge="ACTIVE"
+                badge="NEW"
                 onClick={() => setSelectedProvider({ id: 'qris', name: 'QRIS' })}
               />
             </PaySection>
 
-            <PaySection title="E-Wallet Settlement" icon={<Smartphone size={16} />}>
+            <PaySection title="E-Wallet" icon={<Wallet size={14} />}>
               {[
                 { id: 'shopee', name: 'ShopeePay', logo: <LogoShopeePay /> },
                 { id: 'ovo', name: 'OVO', logo: <LogoOVO /> },
                 { id: 'dana', name: 'DANA', logo: <LogoDANA /> },
                 { id: 'gopay', name: 'GoPay', logo: <LogoGoPay /> },
                 { id: 'linkaja', name: 'LinkAja', logo: <LogoLinkAja /> },
-                { id: 'ewallet_other', name: 'Others', logo: <LogoGeneric /> },
+                { id: 'ewallet_other', name: 'Lainnya', logo: <LogoGeneric /> },
               ].map(p => (
                 <ProviderBtn
                   key={p.id}
@@ -303,13 +269,13 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
               ))}
             </PaySection>
 
-            <PaySection title="Financial Institutions" icon={<Landmark size={16} />}>
+            <PaySection title="Kartu Debit" icon={<CreditCard size={14} />}>
               {[
-                { id: 'bca', name: 'BCA Debit', logo: <LogoBCA /> },
+                { id: 'bca', name: 'BCA', logo: <LogoBCA /> },
                 { id: 'mandiri', name: 'Mandiri', logo: <LogoMandiri /> },
-                { id: 'bni', name: 'BNI Credit', logo: <LogoBNI /> },
-                { id: 'bri', name: 'BRI Card', logo: <LogoBRI /> },
-                { id: 'debit_other', name: 'Other Card', logo: <LogoGeneric /> },
+                { id: 'bni', name: 'BNI', logo: <LogoBNI /> },
+                { id: 'bri', name: 'BRI', logo: <LogoBRI /> },
+                { id: 'debit_other', name: 'Lainnya', logo: <LogoGeneric /> },
               ].map(p => (
                 <ProviderBtn
                   key={p.id}
@@ -324,37 +290,24 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
         )}
       </div>
 
-      {/* Professional Footer Settlement */}
+      {/* Non-tunai Footer */}
       {activeTab === 'nontunai' && (
-        <div className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-white via-white/90 to-transparent pointer-events-none z-[150]">
-          <div className="max-w-lg mx-auto pointer-events-auto">
+        <div className="shrink-0 px-4 py-3 bg-white border-t border-gray-200/60 safe-bottom">
+          <div className="max-w-2xl mx-auto">
             <button
               onClick={handleLanjut}
               disabled={!selectedProvider}
-              className={`w-full py-5 rounded-2xl font-black text-[11px] uppercase tracking-[0.3em] transition-all flex items-center justify-center gap-3 group shadow-2xl ${
+              className={`w-full py-4 rounded-2xl font-black text-sm tracking-wider transition-all active:scale-[0.98] ${
                 selectedProvider
-                  ? 'bg-[#001D3D] text-white shadow-blue-900/30 hover:scale-[1.02] active:scale-95'
-                  : 'bg-gray-100 text-gray-200 cursor-not-allowed'
+                  ? 'bg-[#001D3D] text-white shadow-lg shadow-blue-900/15'
+                  : 'bg-gray-100 text-gray-300 cursor-not-allowed'
               }`}
             >
-              {selectedProvider ? (
-                <>
-                   SETTLE VIA {selectedProvider.name.toUpperCase()}
-                   <ArrowRight size={20} className="group-hover:translate-x-2 transition-transform duration-500" />
-                </>
-              ) : (
-                <>
-                   <Info size={18} />
-                   SELECT METHOD
-                </>
-              )}
+              {selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'}
             </button>
           </div>
         </div>
       )}
-
-      {/* Global Background Elements */}
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-50/30 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2 pointer-events-none" />
     </div>
   )
 }
@@ -363,34 +316,27 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
 
 function PaySection({ title, icon, children }) {
   return (
-    <section className="relative z-10">
-      <div className="flex items-center justify-between mb-6 px-2">
-         <div className="flex items-center gap-3">
-            <div className="text-blue-400">{icon}</div>
-            <h3 className="text-[11px] font-black text-[#001D3D] uppercase tracking-[0.4em]">
-              {title}
-            </h3>
-         </div>
-         <div className="h-[1px] flex-1 bg-gray-50 ml-6" />
-      </div>
-      <div className="grid grid-cols-3 gap-5">{children}</div>
+    <section>
+      <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-1.5 px-1">
+        {icon} {title}
+      </h3>
+      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">{children}</div>
     </section>
   )
 }
 
-function NumBtn({ label, icon, onClick, rowSpan = 1, isSecondary = false }) {
+function NumBtn({ label, icon, onClick, rowSpan = 1, isSpecial = false }) {
   return (
     <button
       onClick={onClick}
       className={`
-        h-16 rounded-xl
+        h-14 sm:h-16
+        border-r border-b border-gray-100
         flex items-center justify-center
-        text-lg font-black
-        transition-all active:scale-90 hover:scale-[1.02] border-2 shadow-sm
-        ${rowSpan === 2 ? 'row-span-2 h-full' : ''}
-        ${isSecondary 
-          ? 'bg-gray-50 border-transparent text-gray-300 hover:bg-gray-100' 
-          : 'bg-white border-gray-50 text-[#001D3D] hover:border-[#001D3D] shadow-blue-900/5'}
+        font-bold text-lg sm:text-xl
+        transition-colors active:bg-blue-50 hover:bg-gray-50 select-none
+        ${rowSpan === 2 ? 'row-span-2' : ''}
+        ${isSpecial ? 'text-red-400 font-black' : 'text-[#001D3D]'}
       `}
     >
       {icon ?? label}
@@ -402,30 +348,30 @@ function ProviderBtn({ label, logo, badge, selected, onClick }) {
   return (
     <button
       onClick={onClick}
-      className={`relative rounded-2xl border-2 flex flex-col items-center justify-center gap-3 transition-all duration-500 p-4 aspect-square active:scale-95 group ${
+      className={`relative rounded-2xl border-2 flex flex-col items-center justify-center gap-2.5 transition-all p-3 sm:p-4 aspect-square active:scale-95 ${
         selected
-          ? 'border-[#001D3D] bg-blue-50/50 shadow-2xl shadow-blue-900/10'
-          : 'bg-white border-gray-50 hover:border-gray-200 hover:shadow-xl hover:shadow-blue-900/5'
+          ? 'border-[#001D3D] bg-blue-50/80 shadow-md shadow-blue-900/10'
+          : 'bg-white border-gray-100 hover:border-gray-300 hover:shadow-sm'
       }`}
     >
       {badge && (
-        <span className="absolute -top-2.5 right-3 bg-emerald-400 text-white text-[7px] font-black px-2 py-0.5 rounded-full z-10 shadow-lg shadow-emerald-400/20 tracking-widest animate-pulse">
+        <span className="absolute -top-2 -right-1 bg-gradient-to-r from-blue-500 to-indigo-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded-full z-10">
           {badge}
         </span>
       )}
 
-      {/* Logo Container */}
-      <div className="w-12 h-12 shrink-0 group-hover:scale-110 transition-transform duration-500">
+      {/* Logo */}
+      <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0">
         {logo}
       </div>
 
-      <span className={`text-[9px] font-black uppercase tracking-widest text-center leading-none ${selected ? 'text-[#001D3D]' : 'text-gray-400'}`}>
+      <span className={`text-[10px] sm:text-[11px] font-bold leading-tight text-center ${selected ? 'text-[#001D3D]' : 'text-gray-600'}`}>
         {label}
       </span>
 
       {selected && (
-        <div className="absolute top-3 left-3 w-5 h-5 bg-[#001D3D] rounded-lg flex items-center justify-center shadow-lg shadow-blue-900/20 animate-in zoom-in-50 duration-500">
-          <CheckCircle2 size={12} className="text-white" />
+        <div className="absolute top-2 right-2 w-4 h-4 bg-[#001D3D] rounded-full flex items-center justify-center">
+          <CheckCircle2 size={10} className="text-white" />
         </div>
       )}
     </button>

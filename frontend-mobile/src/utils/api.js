@@ -1,4 +1,4 @@
-const API = 'http://localhost:3001';
+const API = import.meta.env.VITE_API_URL || window.location.origin;
 
 export const fetchWithAuth = async (endpoint, options = {}) => {
   const token = localStorage.getItem('token');

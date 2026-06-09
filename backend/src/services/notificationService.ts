@@ -29,15 +29,25 @@ function broadcastSseAlert(data: object) {
   console.log(`[SSE BROADCAST] Sent alert to ${sseClients.size} clients.`);
 }
 
+async function getNotificationConfig() {
+  const settings = await prisma.setting.findMany({
+    where: { key: { in: ['telegram_bot_token', 'telegram_chat_id', 'discord_webhook_url'] } }
+  });
+  const map = settings.reduce((acc: any, s) => ({ ...acc, [s.key]: s.value }), {});
+  return {
+    telegramToken: map['telegram_bot_token'] || process.env.TELEGRAM_BOT_TOKEN,
+    telegramChatId: map['telegram_chat_id'] || process.env.TELEGRAM_CHAT_ID,
+    discordWebhook: map['discord_webhook_url'] || process.env.DISCORD_WEBHOOK_URL
+  };
+}
+
 class NotificationService {
   constructor() {}
 
   async sendLowStockAlert(idMenu: number, name: string, stock: number) {
     try {
       // 1. Get Tokens from env (primary) or DB (fallback)
-      const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
-      const telegramChatId = process.env.TELEGRAM_CHAT_ID;
-      const discordWebhook = process.env.DISCORD_WEBHOOK_URL;
+      const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
 
       console.log(`[ALERT TRIGGERED] ${name} stok rendah: ${stock}`);
 
@@ -49,8 +59,20 @@ class NotificationService {
 
       const oneHourMs = 1000 * 60 * 60;
       if (lastAlert && (Date.now() - lastAlert.createdAt.getTime() < oneHourMs)) {
-        console.log(`[ALERT SKIP] ${name} sudah notif < 1 jam lalu.`);
-        return;
+        // Cek apakah ada penambahan stok setelah alert terakhir
+        const recentRestock = await prisma.stockLog.findFirst({
+          where: {
+            id_menu: idMenu,
+            createdAt: { gt: lastAlert.createdAt },
+            type: { in: ['Penambahan', 'Hitung Ulang', 'Stok Awal'] }
+          }
+        });
+        if (!recentRestock) {
+          console.log(`[ALERT SKIP] ${name} sudah notif < 1 jam lalu.`);
+          return;
+        } else {
+          console.log(`[ALERT ALLOWED] ${name} telah direstock, mengizinkan alert baru.`);
+        }
       }
 
       const now = new Date();
@@ -203,9 +225,7 @@ ${stock <= 0
   // Anti-spam terpisah: max 1x per jam per produk, tapi tidak terganggu oleh low-stock alert
   async sendOutOfStockAlert(idMenu: number, name: string, stock: number) {
     try {
-      const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
-      const telegramChatId = process.env.TELEGRAM_CHAT_ID;
-      const discordWebhook = process.env.DISCORD_WEBHOOK_URL;
+      const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
 
       console.log(`[OUT OF STOCK] ${name}: ${stock}`);
 
@@ -217,8 +237,17 @@ ${stock <= 0
 
       const oneHourMs = 1000 * 60 * 60;
       if (lastAlert && (Date.now() - lastAlert.createdAt.getTime() < oneHourMs)) {
-        console.log(`[OUT_OF_STOCK SKIP] ${name} sudah notif habis < 1 jam.`);
-        return;
+        const recentRestock = await prisma.stockLog.findFirst({
+          where: {
+            id_menu: idMenu,
+            createdAt: { gt: lastAlert.createdAt },
+            type: { in: ['Penambahan', 'Hitung Ulang', 'Stok Awal'] }
+          }
+        });
+        if (!recentRestock) {
+          console.log(`[OUT_OF_STOCK SKIP] ${name} sudah notif habis < 1 jam.`);
+          return;
+        }
       }
 
       const now = new Date();
@@ -315,9 +344,7 @@ ${stock <= 0
   // ─── Notifikasi Pesanan Online Baru ─────────────────────────────────────────
   async sendNewOnlineOrderAlert(orderNo: string, customerName: string, totalAmount: number, items: any[]) {
     try {
-      const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
-      const telegramChatId = process.env.TELEGRAM_CHAT_ID;
-      const discordWebhook = process.env.DISCORD_WEBHOOK_URL;
+      const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
 
       const now = new Date();
       const timeStr = now.toLocaleString('id-ID', {

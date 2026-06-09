@@ -253,11 +253,7 @@ app.post('/api/categories', authenticateToken, async (req, res) => {
   }
 });
 
-// SETTINGS ENDPOINTS
-app.get('/api/settings', async (req, res) => {
-  const settings = await prisma.setting.findMany();
-  res.json(settings);
-});
+
 
 app.put('/api/settings/:key', authenticateToken, async (req, res) => {
   const { key } = req.params;
@@ -279,7 +275,7 @@ app.get('/api/menus', async (req, res) => {
   res.json(menus);
 });
 
-app.get('/api/menus/:id_menu/stock-logs', async (req, res) => {
+app.get('/api/menus/:id_menu/stock-logs', authenticateToken, async (req, res) => {
   const { id_menu } = req.params;
   try {
     const logs = await prisma.stockLog.findMany({
@@ -448,7 +444,8 @@ app.post('/api/transactions', async (req, res) => {
             create: items.map((item: any) => ({
               menuName: item.name || item.menuName,
               quantity: Math.round(safeNum(item.quantity)),
-              price: safeNum(item.price)
+              price: safeNum(item.price),
+              id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
           }
         } as any,
@@ -471,12 +468,12 @@ app.post('/api/transactions', async (req, res) => {
 
         if (menu && menu.trackStock) {
           const qty = Math.round(safeNum(item.quantity));
-          const newStock = menu.stock - qty;
 
-          await tx.menu.update({
+          const updatedMenu = await tx.menu.update({
             where: { id_menu: menu.id_menu },
-            data: { stock: newStock }
+            data: { stock: { decrement: qty } }
           });
+          const newStock = updatedMenu.stock;
 
           await tx.stockLog.create({
             data: {
@@ -514,8 +511,60 @@ app.get('/api/transactions', authenticateToken, async (req, res) => {
   res.json(trans);
 });
 
+app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  try {
+    const idInt = parseInt(id);
+    const transaction = await prisma.transaction.findUnique({
+      where: { id_transaction: idInt },
+      include: { items: true }
+    });
+
+    if (!transaction) return res.status(404).json({ error: 'Transaction not found' });
+    if (transaction.status === 'refund') return res.status(400).json({ error: 'Already refunded' });
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Update status
+      await tx.transaction.update({
+        where: { id_transaction: idInt },
+        data: { status: 'refund' }
+      });
+
+      // 2. Return stock
+      for (const item of transaction.items) {
+        const menu = await tx.menu.findFirst({
+          where: { name: item.menuName }
+        });
+
+        if (menu && menu.trackStock) {
+          const updatedMenu = await tx.menu.update({
+            where: { id_menu: menu.id_menu },
+            data: { stock: { increment: item.quantity } }
+          });
+          const newStock = updatedMenu.stock;
+
+          await tx.stockLog.create({
+            data: {
+              id_menu: menu.id_menu,
+              type: 'Penambahan',
+              amount: item.quantity,
+              resultStock: newStock,
+              notes: `Refund #${transaction.orderNo}`
+            }
+          });
+        }
+      }
+    });
+
+    res.json({ message: 'Refund successful' });
+  } catch (error) {
+    console.error("Refund Error:", error);
+    res.status(500).json({ error: 'Failed to process refund' });
+  }
+});
+
 // REPORTS ENDPOINT
-app.get('/api/reports/sales', authenticateToken, async (req, res) => {
+app.get('/api/reports/sales', authenticateToken, isAdmin, async (req, res) => {
   const transactions = await prisma.transaction.findMany();
   const totalSales = transactions.reduce((sum, t) => sum + t.totalAmount, 0);
   res.json({ totalTransactions: transactions.length, totalSales });
@@ -577,17 +626,25 @@ app.post('/api/online-order', async (req, res) => {
   try {
     const totalAmount = items.reduce((sum: number, i: any) => sum + (safeNum(i.price) * safeNum(i.quantity)), 0);
 
-    // Save customer data (non-blocking)
+    // Save customer data (non-blocking) - Upsert logic to prevent duplication
     if (customerName) {
-      prisma.customer.create({
-        data: {
-          name: customerName,
-          phone: customerPhone || null,
-          email: customerEmail || null,
-          address: customerAddress || null,
-          notes: 'Dari Toko Online'
-        }
-      }).catch(() => { });
+      (async () => {
+        try {
+          if (customerPhone) {
+            const existing = await prisma.customer.findFirst({ where: { phone: customerPhone } });
+            if (existing) {
+              await prisma.customer.update({
+                where: { id_customer: existing.id_customer },
+                data: { name: customerName, email: customerEmail || existing.email, address: customerAddress || existing.address }
+              });
+              return;
+            }
+          }
+          await prisma.customer.create({
+            data: { name: customerName, phone: customerPhone || null, email: customerEmail || null, address: customerAddress || null, notes: 'Dari Toko Online' }
+          });
+        } catch (e) {}
+      })();
     }
 
     const transaction = await prisma.$transaction(async (tx) => {
@@ -606,7 +663,8 @@ app.post('/api/online-order', async (req, res) => {
             create: items.map((item: any) => ({
               menuName: item.name,
               quantity: Math.round(safeNum(item.quantity)),
-              price: safeNum(item.price)
+              price: safeNum(item.price),
+              id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
           }
         } as any,
@@ -676,8 +734,8 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
       for (const item of updated.items) {
         const menu = await prisma.menu.findFirst({ where: { name: item.menuName } });
         if (menu && menu.trackStock) {
-          const newStock = menu.stock - item.quantity;
-          await prisma.menu.update({ where: { id_menu: menu.id_menu }, data: { stock: newStock } });
+          const updatedMenu = await prisma.menu.update({ where: { id_menu: menu.id_menu }, data: { stock: { decrement: item.quantity } } });
+          const newStock = updatedMenu.stock;
           await prisma.stockLog.create({
             data: {
               id_menu: menu.id_menu,
@@ -817,6 +875,10 @@ app.delete('/api/expenses/:id', authenticateToken, async (req: any, res: any) =>
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Backend API listening on http://localhost:${PORT}`);
-});
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => {
+    console.log(`Backend API listening on http://localhost:${PORT}`);
+  });
+}
+
+export default app;

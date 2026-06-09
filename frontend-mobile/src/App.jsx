@@ -16,9 +16,9 @@ import CustomerManagement from './pages/CustomerManagement'
 import OnlineOrders from './pages/OnlineOrders'
 import LoginPage from './pages/LoginPage'
 import { fetchWithAuth } from './utils/api'
-import { ShoppingCart, BellRing, X, LogOut, ChevronRight, AlertCircle, ArrowRight } from 'lucide-react'
+import { ShoppingCart, BellRing, X, LogOut } from 'lucide-react'
 
-const API = 'http://localhost:3001'
+const API = window.location.origin
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -152,7 +152,7 @@ function App() {
       if (inCart >= menu.stock) {
         const remaining = menu.stock - inCart
         if (!window.confirm(
-          `Stok "${menu.name}" ${menu.stock <= 0 ? 'sudah habis' : `tersisa ${remaining}`}.\nTetap masukkan ke keranjang?`
+          `Peringatan: Stok "${menu.name}" ${menu.stock <= 0 ? 'sudah habis/minus' : `tinggal ${remaining} lagi`}.\n\nLanjutkan tambah ke keranjang?`
         )) return
       }
     }
@@ -355,27 +355,25 @@ function App() {
         )
       default:
         return (
-          <div className="flex flex-col h-full bg-white relative">
+          <div className="flex flex-col h-full">
             {/* Desktop Tab Bar */}
-            <div className="hidden md:flex shrink-0 p-2 bg-gray-50/50">
-              <div className="flex-1 flex bg-gray-100 rounded-[1.5rem] p-1 border border-gray-200">
-                {[
-                  { id: 'katalog', label: 'Daftar Menu' },
-                  { id: 'manual', label: 'Input Manual' },
-                ].map(({ id, label }) => (
-                  <button
-                    key={id}
-                    onClick={() => setActiveTab(id)}
-                    className={`flex-1 py-3.5 text-[10px] font-black uppercase tracking-widest rounded-2xl transition-all ${
-                      activeTab === id
-                        ? 'bg-[#ffc300] text-[#001D3D] shadow-xl shadow-amber-400/10'
-                        : 'text-gray-400 hover:text-gray-600'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+            <div className="hidden md:flex shrink-0 border-b border-gray-100 bg-white">
+              {[
+                { id: 'katalog', label: 'Katalog' },
+                { id: 'manual', label: 'Manual' },
+              ].map(({ id, label }) => (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id)}
+                  className={`flex-1 py-3 text-sm font-bold border-b-2 transition-all ${
+                    activeTab === id
+                      ? 'border-[#001D3D] text-[#001D3D]'
+                      : 'border-transparent text-gray-400 hover:text-gray-600'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             <main className="flex-1 overflow-hidden relative">
@@ -403,7 +401,7 @@ function App() {
   }
 
   return (
-    <div className="app-container bg-white">
+    <div className="app-container">
       {/* Sidebar */}
       {!isFullScreenView && (
         <Sidebar
@@ -417,7 +415,7 @@ function App() {
         />
       )}
 
-      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 bg-white">
+      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
 
         {/* Top Header */}
         {!isFullScreenView && (
@@ -431,31 +429,25 @@ function App() {
           />
         )}
 
-        {/* Main Content Area */}
-        <main className={`flex-1 overflow-hidden bg-white ${isFullScreenView ? 'z-50' : ''} animate-in fade-in duration-500`}>
+        {/* Main Content — single active panel */}
+        <main className={`flex-1 overflow-hidden bg-white ${isFullScreenView ? 'z-50' : ''}`}>
           {renderContent()}
         </main>
 
-        {/* Compact Premium Cart Bar */}
+        {/* Cart Bar — only on main catalog/manual view */}
         {cartCount > 0 && currentView === 'main' && (
-          <div className="shrink-0 p-2 bg-gradient-to-t from-white via-white to-transparent pointer-events-none z-[150] fixed bottom-[4.5rem] left-0 right-0 max-w-md mx-auto">
+          <div className="shrink-0 px-3 py-2.5 border-t border-gray-100 bg-white">
             <button
               onClick={() => setCurrentView('checkout')}
-              className="w-full bg-[#ffc300] text-[#001D3D] rounded-xl p-1 pl-4 pr-1 flex items-center justify-between shadow-2xl transition-all active:scale-[0.98] pointer-events-auto animate-in slide-in-from-bottom-10 duration-700 relative overflow-hidden group border border-amber-300"
+              className="w-full bg-[#001D3D] hover:bg-[#002d5e] text-white rounded-xl py-3.5 px-5 flex items-center justify-between shadow-lg shadow-blue-900/20 transition-all active:scale-[0.98]"
             >
-              <div className="absolute top-0 right-0 w-24 h-24 bg-white/20 rounded-full blur-2xl translate-x-1/2 -translate-y-1/2" />
-              <div className="flex items-center gap-3 relative z-10">
-                <div className="w-8 h-8 bg-[#001D3D] text-white rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-blue-900/10">
-                  <ShoppingCart size={16} />
+              <div className="flex items-center gap-3">
+                <div className="bg-white/15 p-1.5 rounded-lg">
+                  <ShoppingCart size={18} />
                 </div>
-                <div className="text-left">
-                   <p className="text-[8px] font-black text-[#001D3D]/50 uppercase tracking-[0.2em] leading-none mb-1">{cartCount} Menu</p>
-                   <p className="font-black text-sm tracking-tight leading-none">Rp{cartTotal.toLocaleString('id-ID')}</p>
-                </div>
+                <span className="font-bold text-sm">{cartCount} Item</span>
               </div>
-              <div className="w-9 h-9 bg-[#001D3D] text-white rounded-lg flex items-center justify-center group-hover:bg-black transition-colors shadow-lg shadow-blue-900/10">
-                <ArrowRight size={18} />
-              </div>
+              <span className="font-black text-sm">Rp{cartTotal.toLocaleString('id-ID')}</span>
             </button>
           </div>
         )}
@@ -465,39 +457,30 @@ function App() {
           <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
         )}
 
-        {/* High-Fidelity Stock Alert Toasts */}
+        {/* Stock Alert Toasts */}
         {stockToasts.length > 0 && (
-          <div className="fixed top-24 right-6 z-[200] flex flex-col gap-4 w-[320px] max-w-[calc(100vw-48px)]">
+          <div className="fixed top-16 right-3 z-[200] flex flex-col gap-2 w-[300px] max-w-[calc(100vw-24px)]">
             {stockToasts.map(toast => {
               const isHabis = toast.stock <= 0
               const isKritis = toast.stock > 0 && toast.stock <= 2
-              const bgClass = isHabis ? 'from-white to-rose-50' : isKritis ? 'from-white to-orange-50' : 'from-white to-amber-50'
-              const accentColor = isHabis ? 'bg-rose-500 text-white' : isKritis ? 'bg-orange-500 text-white' : 'bg-amber-400 text-[#001D3D]'
-              const textColor = 'text-[#001D3D]'
+              const bgClass = isHabis ? 'from-red-600 to-red-700' : isKritis ? 'from-orange-500 to-orange-600' : 'from-amber-500 to-yellow-500'
               const label = isHabis ? (toast.stock < 0 ? 'STOK MINUS' : 'STOK HABIS') : isKritis ? 'STOK KRITIS' : 'STOK RENDAH'
 
               return (
-                <div key={toast.id} className={`bg-gradient-to-br ${bgClass} ${textColor} rounded-[2rem] p-5 shadow-2xl relative overflow-hidden border border-gray-100 animate-in slide-in-from-right duration-500`}>
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-white rounded-full blur-xl" />
-                  
-                  <button onClick={() => setStockToasts(prev => prev.filter(t => t.id !== toast.id))} className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-100 hover:bg-gray-200 rounded-full transition-all" aria-label="Tutup">
-                    <X size={14} className="text-gray-400" />
+                <div key={toast.id} className={`bg-gradient-to-br ${bgClass} text-white rounded-xl p-3.5 shadow-2xl relative overflow-hidden`}>
+                  <button onClick={() => setStockToasts(prev => prev.filter(t => t.id !== toast.id))} className="absolute top-2 right-2 p-0.5 opacity-70 hover:opacity-100" aria-label="Tutup">
+                    <X size={13} />
                   </button>
-                  
-                  <div className="flex items-start gap-4 relative z-10 pr-6">
-                    <div className={`${accentColor} p-3 rounded-2xl shadow-lg shadow-gray-200`}><BellRing size={20} /></div>
+                  <div className="flex items-start gap-2.5 pr-4">
+                    <div className="bg-white/20 p-1.5 rounded-lg shrink-0 mt-0.5"><BellRing size={16} /></div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-400 mb-1">{label}</p>
-                      <h4 className="font-black text-base tracking-tight leading-tight truncate mb-2">{toast.name}</h4>
-                      <div className="inline-flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-100">
-                         <span className="text-[10px] font-black uppercase text-gray-300">SISA:</span>
-                         <span className="font-black text-lg leading-none">{toast.stock}</span>
-                      </div>
+                      <p className="text-[9px] font-black uppercase tracking-widest opacity-75 mb-0.5">{label}</p>
+                      <p className="font-black text-[13px] leading-tight truncate">{toast.name}</p>
+                      <p className="text-[11px] mt-0.5 opacity-90">Sisa: <span className="font-black text-base leading-none">{toast.stock}</span></p>
                     </div>
                   </div>
-                  
-                  <div className="mt-4 h-1 bg-gray-100 rounded-full overflow-hidden">
-                    <div className={`h-full ${isHabis ? 'bg-rose-500' : 'bg-amber-400'} rounded-full shadow-sm`} style={{ animation: 'toastDrain 8s linear forwards' }} />
+                  <div className="mt-2.5 h-0.5 bg-white/25 rounded-full overflow-hidden">
+                    <div className="h-full bg-white/60 rounded-full" style={{ animation: 'toastDrain 8s linear forwards' }} />
                   </div>
                 </div>
               )
@@ -509,10 +492,6 @@ function App() {
           @keyframes toastDrain {
             from { width: 100%; }
             to { width: 0%; }
-          }
-          .app-container {
-             font-family: 'Inter', sans-serif;
-             -webkit-font-smoothing: antialiased;
           }
         `}</style>
       </div>

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { fetchWithAuth } from '../api';
 import Card from '../components/Card';
-import { ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Line } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from 'recharts';
+import { Receipt, TrendingUp, Wallet, ArrowUpRight, ArrowDownRight, Package, Calendar } from 'lucide-react';
 
 const DashboardPage: React.FC = () => {
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -98,8 +99,11 @@ const DashboardPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-gray-400 text-sm font-medium">Memuat data...</div>
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="flex flex-col items-center">
+          <div className="w-12 h-12 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin"></div>
+          <p className="mt-4 text-gray-500 font-medium">Memuat data analytics...</p>
+        </div>
       </div>
     );
   }
@@ -107,7 +111,11 @@ const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Period Filter */}
-      <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex flex-wrap items-center gap-3">
+      <div className="bg-white/80 backdrop-blur-xl p-2 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-1.5 w-fit">
+        <div className="px-3 text-gray-400">
+          <Calendar size={18} />
+        </div>
+        <div className="w-px h-6 bg-gray-200 mr-1"></div>
         {[
           { key: 'today', label: 'Hari Ini' },
           { key: 'week', label: 'Minggu Ini' },
@@ -116,10 +124,10 @@ const DashboardPage: React.FC = () => {
           <button
             key={p.key}
             onClick={() => setPeriod(p.key as any)}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
+            className={`px-5 py-2.5 text-sm font-semibold rounded-xl transition-all duration-300 ${
               period === p.key
-                ? 'bg-green-600 text-white shadow'
-                : 'bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200'
+                ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30'
+                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
             }`}
           >
             {p.label}
@@ -128,62 +136,91 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Card title="Jumlah Transaksi">
-          <p className="text-3xl font-bold text-gray-800">{totalTransactions}</p>
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        <Card title="Total Transaksi" icon={<Receipt size={20} />} tooltip="Jumlah pesanan yang berhasil dibayar">
+          <div className="flex items-end gap-3">
+            <p className="text-4xl font-black text-gray-800 tracking-tight">{totalTransactions}</p>
+            <span className="text-sm font-medium text-emerald-500 mb-1 flex items-center bg-emerald-50 px-2 py-0.5 rounded-lg"><TrendingUp size={14} className="mr-1"/> +0%</span>
+          </div>
         </Card>
-        <Card title="Penjualan Kotor">
-          <p className="text-3xl font-bold text-gray-800">Rp {grossSales.toLocaleString('id-ID')}</p>
+        
+        <Card title="Penjualan Kotor" icon={<TrendingUp size={20} />} tooltip="Total pendapatan sebelum dikurangi pengeluaran">
+          <p className="text-3xl font-black text-gray-800 tracking-tight mt-1">Rp {grossSales.toLocaleString('id-ID')}</p>
         </Card>
-        <Card title="Pengeluaran">
-          <p className="text-3xl font-bold text-gray-800">Rp {totalExpenses.toLocaleString('id-ID')}</p>
+        
+        <Card title="Pengeluaran" icon={<Wallet size={20} />} tooltip="Total biaya operasional yang tercatat">
+          <p className="text-3xl font-black text-gray-800 tracking-tight mt-1">Rp {totalExpenses.toLocaleString('id-ID')}</p>
         </Card>
-        <Card title="Laba Bersih">
-          <p className={`text-3xl font-bold ${netProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-            Rp {netProfit.toLocaleString('id-ID')}
-          </p>
+        
+        <Card title="Laba Bersih" icon={<Wallet size={20} />} tooltip="Penjualan Kotor dikurangi Pengeluaran">
+          <div className="flex items-center gap-3 mt-1">
+            <p className={`text-3xl font-black tracking-tight ${netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              Rp {netProfit.toLocaleString('id-ID')}
+            </p>
+            <div className={`p-1.5 rounded-full ${netProfit >= 0 ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+              {netProfit >= 0 ? <ArrowUpRight size={20} /> : <ArrowDownRight size={20} />}
+            </div>
+          </div>
         </Card>
       </div>
 
       {/* Charts and Top Products */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <Card title="Statistik Penjualan">
-            <div className="h-80 -ml-4">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2">
+          <Card title="Statistik Penjualan" icon={<TrendingUp size={20} />}>
+            <div className="h-[350px] mt-4 -ml-4">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-                  <XAxis dataKey="name" tick={{ fill: '#6b7280', fontSize: 12 }} />
-                  <YAxis tick={{ fill: '#6b7280', fontSize: 12 }} tickFormatter={(v: number) => `Rp${(v/1000)}k`}/>
-                  <Tooltip formatter={(v: number) => [`Rp ${v.toLocaleString('id-ID')}`, 'Total']}/>
-                  <Legend wrapperStyle={{ fontSize: "14px" }}/>
-                  <Line type="monotone" dataKey="total" stroke="#16a34a" strokeWidth={2} activeDot={{ r: 8 }} />
-                </LineChart>
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: '#9ca3af', fontSize: 12 }} axisLine={false} tickLine={false} dy={10} />
+                  <YAxis tick={{ fill: '#9ca3af', fontSize: 12 }} tickFormatter={(v: number) => `Rp${(v/1000)}k`} axisLine={false} tickLine={false} dx={-10} />
+                  <Tooltip 
+                    formatter={(v: number) => [`Rp ${v.toLocaleString('id-ID')}`, 'Total Penjualan']}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', padding: '12px 16px', fontWeight: 'bold' }}
+                    itemStyle={{ color: '#10b981' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "14px", paddingTop: '20px' }}/>
+                  <Area type="monotone" dataKey="total" name="Total Penjualan" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }} />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           </Card>
         </div>
-        <div className="lg:col-span-1">
-          <Card title="5 Produk Terlaris">
+        <div className="xl:col-span-1 flex flex-col">
+          <Card title="5 Produk Terlaris" icon={<Package size={20} />} className="flex-1">
             {topProducts.length > 0 ? (
-              <ul className="space-y-3 mt-2">
+              <ul className="space-y-3 mt-4">
                 {topProducts.map((p, i) => (
-                  <li key={i} className="flex items-center justify-between hover:bg-gray-50 p-2 rounded-lg">
-                    <div className="flex items-center min-w-0">
-                      <div className="w-7 h-7 rounded-full bg-green-100 text-green-700 flex items-center justify-center text-xs font-black mr-3 shrink-0">
-                        {i + 1}
+                  <li key={i} className="flex items-center justify-between group hover:bg-gray-50/80 p-3 rounded-2xl transition-colors border border-transparent hover:border-gray-100">
+                    <div className="flex items-center min-w-0 gap-3">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 shadow-inner ${
+                        i === 0 ? 'bg-gradient-to-br from-yellow-100 to-amber-100 text-amber-600' :
+                        i === 1 ? 'bg-gradient-to-br from-gray-100 to-slate-200 text-slate-500' :
+                        i === 2 ? 'bg-gradient-to-br from-orange-50 to-orange-100 text-orange-600' :
+                        'bg-emerald-50 text-emerald-600'
+                      }`}>
+                        #{i + 1}
                       </div>
-                      <p className="font-medium text-gray-800 text-sm truncate">{p.name}</p>
+                      <p className="font-bold text-gray-800 text-[15px] truncate">{p.name}</p>
                     </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <p className="font-bold text-gray-800 text-sm">Rp {p.revenue.toLocaleString('id-ID')}</p>
-                      <p className="text-xs text-gray-500">{p.qty} terjual</p>
+                    <div className="text-right shrink-0 ml-4">
+                      <p className="font-black text-gray-900 text-[15px]">Rp {p.revenue.toLocaleString('id-ID')}</p>
+                      <p className="text-[12px] font-semibold text-gray-500">{p.qty} porsi</p>
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <div className="text-center text-gray-400 py-8 text-sm">Belum ada data</div>
+              <div className="flex flex-col items-center justify-center h-full min-h-[250px] text-gray-400">
+                <Package size={48} className="text-gray-200 mb-3" />
+                <p className="text-sm font-medium">Belum ada data penjualan</p>
+              </div>
             )}
           </Card>
         </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package, Save, CheckCircle2, MoreHorizontal, LayoutTemplate, Layers, Sparkles, ShoppingBag } from 'lucide-react'
+import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
 
 export default function AddProduct({ onBack, categories, onRefreshCategories, initialData, hideHeader = false }) {
@@ -11,6 +11,24 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   const [view, setView] = useState('form'); 
   const [showMultiPrice, setShowMultiPrice] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  // Helper for currency formatting
+  const formatRupiah = (val) => {
+    if (!val) return '';
+    const number = val.toString().replace(/[^0-9]/g, '');
+    if (!number) return '';
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(number);
+  };
+
+  const cleanNumber = (val) => {
+    if (!val) return '';
+    return val.toString().replace(/[^0-9]/g, '');
+  };
 
   // Form States
   const [name, setName] = useState('');
@@ -145,78 +163,51 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
     } catch (e) { alert("Gagal membuat kategori"); }
   };
 
-  const formatRupiah = (val) => {
-    if (!val) return '';
-    const number = val.toString().replace(/[^0-9]/g, '');
-    if (!number) return '';
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(number);
-  };
-
-  const cleanNumber = (val) => {
-    if (!val) return '';
-    return val.toString().replace(/[^0-9]/g, '');
-  };
-
   if (view === 'select-category') {
     const filteredCats = categories.filter(c => c.name.toLowerCase().includes(categorySearch.toLowerCase()));
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-        
-        <header className="flex items-center gap-3 px-6 py-5 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-          <button onClick={() => setView('form')} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-2">
-            <ChevronLeft size={24} strokeWidth={2.5} />
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+        <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
+          <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
+            <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
-          <div className="flex flex-col flex-1">
-             <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">Pilih Kategori</h1>
-             <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Grouping Synchronization</p>
-          </div>
+          <h1 className="font-black text-lg tracking-tight ml-2">Pilih Kategori</h1>
         </header>
-
-        <div className="px-6 py-6 bg-white shrink-0 relative z-10">
-          <div className="flex items-center bg-gray-50 border border-gray-200 rounded-2xl px-5 py-4 gap-3 focus-within:border-[#001D3D] transition-all group">
-            <Search className="text-gray-300 group-focus-within:text-[#001D3D] transition-colors" size={18} />
+        <div className="p-5 border-b border-gray-100 shrink-0">
+          <div className="relative group">
+            <Search className="absolute left-4 top-3.5 text-gray-300 group-focus-within:text-[#001D3D] transition-colors" size={18} />
             <input 
-              type="text" placeholder="Cari kategori produk.." value={categorySearch}
+              type="text" placeholder="Cari kategori..." value={categorySearch}
               onChange={(e) => setCategorySearch(e.target.value)}
-              className="flex-1 bg-transparent text-sm font-bold outline-none placeholder-gray-300"
+              className="w-full bg-gray-50 border border-gray-100 rounded-2xl py-3.5 pl-11 pr-4 text-sm outline-none focus:bg-white focus:border-[#001D3D] transition-all font-bold"
             />
           </div>
         </div>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar px-6 pb-24 space-y-3 relative z-10">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-2">
           {filteredCats.length === 0 ? (
-            <div className="py-24 text-center opacity-40">
-              <Tag size={48} className="mx-auto mb-4 text-gray-200" />
+            <div className="h-64 flex flex-col items-center justify-center text-center px-8 opacity-40">
+              <Tag size={48} className="mb-4 text-gray-200" />
               <p className="text-sm font-black uppercase tracking-widest">Kategori Tidak Ditemukan</p>
             </div>
           ) : (
             filteredCats.map(cat => (
               <button key={cat.id_category} onClick={() => { setSelectedCategory(cat); setView('form'); }}
-                className="w-full flex items-center justify-between p-5 bg-white rounded-[2rem] border border-gray-100 hover:border-[#001D3D] hover:shadow-xl transition-all group"
+                className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-gray-100 hover:border-[#001D3D] hover:bg-blue-50/30 transition-all group"
               >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-[1rem] bg-blue-50 text-[#001D3D] flex items-center justify-center group-hover:bg-[#001D3D] group-hover:text-white transition-all">
-                    <Tag size={20} />
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center group-hover:bg-white transition-colors">
+                    <Tag size={18} className="text-gray-400 group-hover:text-[#001D3D]" />
                   </div>
-                  <span className="font-black text-sm text-gray-900 uppercase tracking-tight">{cat.name}</span>
+                  <span className="font-bold text-sm text-gray-700">{cat.name}</span>
                 </div>
-                <div className="w-8 h-8 bg-gray-50 rounded-lg flex items-center justify-center text-gray-300 group-hover:text-[#001D3D] transition-colors">
-                   <ChevronRight size={18} />
-                </div>
+                <ChevronRight size={18} className="text-gray-300" />
               </button>
             ))
           )}
         </div>
-
-        <div className="absolute bottom-0 w-full p-6 bg-white/80 backdrop-blur-md border-t border-gray-100 z-50">
-           <button onClick={() => setView('create-category')} className="w-full bg-[#001D3D] text-white font-black text-xs tracking-widest py-5 rounded-[2rem] shadow-2xl shadow-blue-900/20 uppercase active:scale-[0.98] transition-all flex items-center justify-center gap-3">
-             <Plus size={20} /> TAMBAH KATEGORI BARU
+        <div className="p-5 border-t border-gray-100 shrink-0">
+           <button onClick={() => setView('create-category')} className="w-full bg-[#001D3D] text-white font-black text-xs tracking-widest py-4 rounded-2xl shadow-xl shadow-blue-900/10 uppercase active:scale-95 transition-all">
+             + Tambah Kategori Baru
            </button>
         </div>
       </div>
@@ -225,43 +216,31 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
   if (view === 'create-category') {
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-        
-        <header className="flex items-center gap-3 px-6 py-5 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-          <button onClick={() => setView('select-category')} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-2">
-            <ChevronLeft size={24} strokeWidth={2.5} />
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+        <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
+          <button onClick={() => setView('select-category')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
+            <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
-          <div className="flex flex-col flex-1">
-             <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">Buat Kategori</h1>
-             <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Grouping Management</p>
-          </div>
+          <h1 className="font-black text-lg tracking-tight ml-2">Buat Kategori</h1>
         </header>
-
-        <div className="flex-1 flex flex-col items-center justify-center p-8 space-y-10 relative z-10">
-           <div className="w-24 h-24 bg-blue-50 rounded-[2.5rem] flex items-center justify-center shadow-xl shadow-blue-900/5 animate-bounce-slow">
-              <Tag size={48} className="text-[#001D3D]" />
+        <div className="p-8 space-y-8">
+           <div className="w-20 h-20 bg-blue-50 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
+              <Tag size={40} className="text-[#001D3D]" />
            </div>
-           
-           <div className="w-full space-y-6">
-              <div className="space-y-2">
-                 <label className="block text-[10px] text-gray-300 font-black uppercase tracking-widest px-1 ml-1">Nama Kategori Baru</label>
-                 <input 
-                   autoFocus 
-                   type="text" 
-                   value={newCatName} 
-                   onChange={(e) => setNewCatName(e.target.value)}
-                   placeholder="Contoh: Menu Spesial.." 
-                   className="w-full bg-gray-50/50 border border-gray-100 rounded-[2rem] p-6 text-xl font-black outline-none focus:border-[#001D3D] focus:ring-4 focus:ring-[#001D3D]/5 transition-all text-center placeholder:text-gray-200"
-                 />
-              </div>
-              <p className="text-[10px] text-gray-300 text-center font-bold px-8 leading-relaxed">Kategori baru akan langsung sinkron dengan database katalog Anda.</p>
+           <div className="text-center mb-8">
+             <h2 className="font-black text-2xl text-gray-900 tracking-tight">Kategori Baru</h2>
+             <p className="text-sm text-gray-400 mt-2 font-medium leading-relaxed">Berikan nama yang unik untuk kategori menu baru Anda.</p>
+           </div>
+           <div>
+              <label className="block text-[10px] text-gray-400 mb-2 font-black uppercase tracking-widest px-1">Nama Kategori</label>
+              <input autoFocus type="text" value={newCatName} onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Contoh: Minuman Segar" className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-5 text-sm font-bold outline-none focus:bg-white focus:border-[#001D3D] transition-all text-center"
+              />
            </div>
         </div>
-
-        <div className="p-6 relative z-10">
-           <button onClick={handleSaveCategory} className="w-full bg-[#001D3D] text-white font-black text-xs tracking-widest py-6 rounded-[2rem] shadow-2xl shadow-blue-900/30 uppercase active:scale-[0.98] transition-all flex items-center justify-center gap-3">
-             <CheckCircle2 size={20} /> SIMPAN KATEGORI
+        <div className="mt-auto p-5">
+           <button onClick={handleSaveCategory} className="w-full bg-[#001D3D] text-white font-black text-xs tracking-widest py-4 rounded-2xl shadow-xl shadow-blue-900/10 uppercase active:scale-95 transition-all">
+             SIMPAN KATEGORI
            </button>
         </div>
       </div>
@@ -271,31 +250,20 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   if (view === 'select-adjustment') {
     const types = ['Penambahan Stok', 'Pengurangan Stok', 'Hitung Ulang Stok'];
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-        
-        <header className="flex items-center gap-3 px-6 py-5 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-          <button onClick={() => setView('form')} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-2">
-            <ChevronLeft size={24} strokeWidth={2.5} />
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+        <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
+          <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
+            <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
-          <div className="flex flex-col flex-1">
-             <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">Penyesuaian Stok</h1>
-             <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Inventory Control</p>
-          </div>
+          <h1 className="font-black text-lg tracking-tight ml-2">Penyesuaian Stok</h1>
         </header>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-4 relative z-10">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-3">
           {types.map(t => (
             <button key={t} onClick={() => { setStockAdjustmentType(t); setView('form'); }}
-              className="w-full flex items-center justify-between p-6 bg-white border border-gray-100 rounded-[2.5rem] hover:border-[#001D3D] hover:shadow-xl transition-all group"
+              className="w-full flex items-center justify-between p-5 bg-white border border-gray-100 rounded-2xl hover:border-[#001D3D] hover:bg-blue-50/30 transition-all font-bold text-sm"
             >
-              <div className="flex items-center gap-4">
-                 <div className="w-12 h-12 bg-gray-50 rounded-[1rem] flex items-center justify-center group-hover:bg-[#001D3D] group-hover:text-white transition-all">
-                    <AlertCircle size={20} />
-                 </div>
-                 <span className="font-black text-sm text-gray-900 uppercase tracking-tight">{t}</span>
-              </div>
-              <ChevronRight size={18} className="text-gray-300 group-hover:text-[#001D3D]" />
+              {t}
+              <ChevronRight size={18} className="text-gray-300" />
             </button>
           ))}
         </div>
@@ -305,51 +273,44 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
   if (view === 'view-history') {
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-        
-        <header className="flex items-center gap-3 px-6 py-5 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-          <button onClick={() => setView('form')} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-2">
-            <ChevronLeft size={24} strokeWidth={2.5} />
+      <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans mx-auto max-w-md relative">
+        <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
+          <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
+            <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
-          <div className="flex flex-col flex-1">
-             <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">Riwayat Stok</h1>
-             <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Activity Logs</p>
-          </div>
+          <h1 className="font-black text-lg tracking-tight ml-2">Riwayat Stok</h1>
         </header>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-4 relative z-10 pb-10">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
           {stockLogs.length === 0 ? (
-            <div className="py-24 text-center opacity-40">
-              <History size={48} className="mx-auto mb-4 text-gray-200" />
-              <p className="text-sm font-black uppercase tracking-widest">Belum Ada Riwayat</p>
+            <div className="h-full flex flex-col items-center justify-center text-center px-8 opacity-40 py-20 bg-white rounded-[2rem] border border-dashed border-gray-200">
+              <History size={48} className="mb-4 text-gray-200" />
+              <p className="text-sm font-black uppercase tracking-widest text-gray-400">Belum Ada Riwayat</p>
             </div>
           ) : (
              stockLogs.map((log, idx) => (
-               <div key={idx} className="bg-white p-6 rounded-[2rem] border border-gray-100 shadow-sm relative overflow-hidden group hover:shadow-xl transition-all">
-                  <div className="flex justify-between items-start mb-4">
-                     <span className={`text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${
-                       log.type === 'Penambahan' || log.type === 'Stok Awal' ? 'bg-emerald-50 text-emerald-500 border-emerald-100' : 
-                       log.type === 'Pengurangan' || log.type === 'Penjualan' ? 'bg-rose-50 text-rose-500 border-rose-100' :
-                       'bg-blue-50 text-blue-500 border-blue-100'
+               <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+                  <div className="flex justify-between items-start mb-3">
+                     <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${
+                       log.type === 'Penambahan' || log.type === 'Stok Awal' ? 'bg-emerald-50 text-emerald-600' : 
+                       log.type === 'Pengurangan' || log.type === 'Penjualan' ? 'bg-rose-50 text-rose-600' :
+                       'bg-blue-50 text-blue-600'
                      }`}>
                        {log.type}
                      </span>
-                     <span className="text-[9px] text-gray-300 font-black uppercase tracking-[0.1em]">
+                     <span className="text-[10px] text-gray-300 font-bold uppercase tracking-wider">
                        {new Date(log.createdAt).toLocaleString('id-ID', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'})}
                      </span>
                   </div>
                   <div className="flex justify-between items-end">
-                     <div className="flex-1 min-w-0">
-                        <p className="text-2xl font-black text-gray-900 tracking-tighter">
-                          {log.type === 'Penambahan' || log.type === 'Stok Awal' ? '+' : log.type === 'Pengurangan' || log.type === 'Penjualan' ? '-' : ''}{log.amount}
-                          <span className="text-[10px] text-gray-300 ml-2 uppercase tracking-widest">Units</span>
+                     <div>
+                        <p className="text-base font-black text-gray-900 leading-none">
+                          {log.type === 'Penambahan' || log.type === 'Stok Awal' ? '+' : log.type === 'Pengurangan' || log.type === 'Penjualan' ? '-' : ''}{log.amount} Item
                         </p>
-                        {log.notes && <p className="text-[11px] text-gray-400 mt-2 italic font-bold leading-relaxed">"{log.notes}"</p>}
+                        {log.notes && <p className="text-[11px] text-gray-400 mt-2 italic font-medium">"{log.notes}"</p>}
                      </div>
-                     <div className="text-right border-l border-gray-50 pl-6 shrink-0">
-                        <p className="text-[8px] text-gray-300 uppercase font-black tracking-widest mb-1">Final Balance</p>
-                        <p className="text-2xl font-black text-[#001D3D] leading-none tracking-tighter">{log.resultStock}</p>
+                     <div className="text-right border-l border-gray-100 pl-4">
+                        <p className="text-[9px] text-gray-400 uppercase font-black tracking-widest mb-1">Stok Akhir</p>
+                        <p className="text-xl font-black text-[#001D3D] leading-none">{log.resultStock}</p>
                      </div>
                   </div>
                </div>
@@ -361,67 +322,59 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-      
+    <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
       {/* Header */}
       {!hideHeader && (
-        <header className="flex items-center gap-3 px-6 py-5 bg-white/80 backdrop-blur-md border-b border-gray-100 shrink-0 sticky top-0 z-[100] safe-top">
-          <button onClick={onBack} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-xl transition-all active:scale-90 -ml-2">
-            <ChevronLeft size={24} strokeWidth={2.5} />
+        <header className="flex items-center px-5 py-4 bg-white border-b border-gray-200/50 shrink-0">
+          <button onClick={onBack} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
+            <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
-          <div className="flex flex-col flex-1">
-             <h1 className="font-black text-lg tracking-tighter text-[#001D3D] leading-none mb-0.5">{isEdit ? 'Ubah Produk' : 'Buat Produk'}</h1>
-             <p className="text-[9px] font-black text-gray-300 uppercase tracking-widest leading-none">Catalog Hub</p>
-          </div>
-          <div className="w-10 h-10 flex items-center justify-center bg-blue-50 text-[#001D3D] rounded-xl">
-             <Package size={18} />
-          </div>
+          <h1 className="font-black text-lg tracking-tight ml-2">{isEdit ? 'Ubah Produk' : 'Buat Produk'}</h1>
         </header>
       )}
 
       {/* Tabs */}
-      <div className="flex px-6 bg-white shrink-0 border-b border-gray-100 relative z-10">
+      <div className="flex px-5 bg-white shrink-0 border-b border-gray-100">
         {['informasi', 'stok'].map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-5 text-[10px] font-black border-b-2 transition-all uppercase tracking-[0.3em] relative ${
+            className={`flex-1 py-4 text-[10px] font-black border-b-2 transition-all uppercase tracking-[0.2em] relative ${
               activeTab === tab ? 'border-[#001D3D] text-[#001D3D]' : 'border-transparent text-gray-300'
             }`}
           >
-            {tab === 'informasi' ? 'Informasi' : 'Persediaan'}
+            {tab === 'informasi' ? 'Informasi' : 'Stok'}
+            {activeTab === tab && <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 bg-[#001D3D] rounded-full mb-[-2.5px]" />}
           </button>
         ))}
       </div>
 
       {/* Main Form */}
-      <main className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-8 pb-32 relative z-10">
+      <main className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-8 pb-32">
         {activeTab === 'informasi' && (
-          <div className="animate-in fade-in duration-500 space-y-8">
+          <>
             {/* Image Placeholder */}
             <div className="relative group">
-              <div className="w-full aspect-[4/3] bg-gray-50/50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-gray-100 hover:border-[#001D3D] hover:bg-blue-50/30 transition-all cursor-pointer overflow-hidden relative">
-                <div className="text-center relative z-10">
-                  <div className="w-16 h-16 bg-white rounded-[1.2rem] shadow-xl shadow-blue-900/5 flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform duration-500">
-                    <ImageIcon size={28} className="text-[#001D3D]" />
+              <div className="w-full aspect-[4/3] bg-gray-50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-gray-100 group-hover:bg-blue-50 transition-colors cursor-pointer overflow-hidden">
+                <div className="text-center">
+                  <div className="w-16 h-16 bg-white rounded-2xl shadow-sm flex items-center justify-center mx-auto mb-3">
+                    <ImageIcon size={24} className="text-gray-300" />
                   </div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Unggah Foto Produk</p>
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Tambah Foto Produk</p>
                 </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               </div>
             </div>
 
             <div className="space-y-6">
               <FormField 
-                label="Nama Produk SKU" 
+                label="Nama Produk" 
                 icon={<Package size={18} />} 
                 value={name} 
                 onChange={setName} 
-                placeholder="Contoh: Soto Bening Spesial.." 
+                placeholder="Ayam Goreng Spesial" 
               />
 
               {!showMultiPrice && (
                 <FormField 
-                  label="Harga Retail Standar" 
+                  label="Harga Standar" 
                   icon={<DollarSign size={18} />} 
                   value={formatRupiah(price)} 
                   onChange={(v) => setPrice(cleanNumber(v))} 
@@ -429,82 +382,74 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
                 />
               )}
 
-              <div className="bg-gray-50/50 rounded-[2.5rem] p-8 space-y-5 border border-gray-100 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-white/50 rounded-full blur-2xl translate-x-1/2 -translate-y-1/2" />
-                <div className="flex items-center justify-between relative z-10">
+              <div className="bg-gray-50 rounded-[2rem] p-6 space-y-4 border border-gray-100">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-[#001D3D] text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-900/20">
-                       <DollarSign size={20} />
+                    <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                       <DollarSign size={16} className="text-[#001D3D]" />
                     </div>
-                    <span className="font-black text-sm text-gray-900 uppercase tracking-tight">Multi-Price System</span>
+                    <span className="font-bold text-sm text-gray-800">Harga per Tipe Pesanan</span>
                   </div>
                   <button onClick={() => setShowMultiPrice(!showMultiPrice)}
-                    className={`w-12 h-6 rounded-full transition-all relative ${showMultiPrice ? 'bg-emerald-400' : 'bg-gray-200'}`}
+                    className={`w-12 h-6 rounded-full transition-colors relative ${showMultiPrice ? 'bg-[#001D3D]' : 'bg-gray-200'}`}
                   >
-                    <div className={`w-5 h-5 bg-white rounded-full shadow-lg absolute top-0.5 transition-all ${showMultiPrice ? 'left-6.5' : 'left-0.5'}`} />
+                    <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-0.5 transition-all ${showMultiPrice ? 'left-6' : 'left-0.5'}`} />
                   </button>
                 </div>
 
                 {showMultiPrice && (
-                  <div className="grid grid-cols-1 gap-4 pt-3 animate-in fade-in slide-in-from-top-2 duration-500 relative z-10">
-                    {[
-                       {label:'Makan di Tempat', key:'dinein', icon:<LayoutTemplate size={14}/>},
-                       {label:'Bawa Pulang', key:'takeaway', icon:<ShoppingBag size={14}/>},
-                       {label:'Layanan Antar', key:'delivery', icon:<Sparkles size={14}/>}
-                    ].map(type => (
-                        <div key={type.key} className="bg-white rounded-2xl p-4 flex items-center gap-4 border border-gray-100 shadow-sm focus-within:border-[#001D3D] transition-all">
-                          <div className="text-gray-300">{type.icon}</div>
-                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest w-24 leading-none">{type.label}</span>
+                  <div className="grid grid-cols-1 gap-4 pt-2 animate-in fade-in duration-300">
+                    {['Dine-In', 'Takeaway', 'Delivery'].map(type => {
+                      const key = type.toLowerCase().replace('-', '');
+                      return (
+                        <div key={type} className="bg-white rounded-2xl p-4 flex items-center gap-4 border border-gray-100 shadow-sm">
+                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest w-20">{type}</span>
                           <input 
                             type="text" 
-                            value={formatRupiah(prices[type.key])} 
-                            onChange={(e) => setPrices({...prices, [type.key]: cleanNumber(e.target.value)})}
+                            value={formatRupiah(prices[key])} 
+                            onChange={(e) => setPrices({...prices, [key]: cleanNumber(e.target.value)})}
                             placeholder="Rp 0"
-                            className="flex-1 bg-transparent text-sm font-black outline-none text-right placeholder:text-gray-200"
+                            className="flex-1 bg-transparent text-sm font-bold outline-none text-right"
                           />
                         </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </div>
               
-              <div onClick={() => setView('select-category')} className="bg-white rounded-[2.5rem] p-8 flex justify-between items-center border border-gray-100 shadow-sm cursor-pointer hover:shadow-xl hover:border-[#001D3D] transition-all group active:scale-[0.98]">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 bg-blue-50 text-[#001D3D] rounded-[1.2rem] flex items-center justify-center group-hover:bg-[#001D3D] group-hover:text-white transition-all duration-500">
-                    <Tag size={24} />
+              <div onClick={() => setView('select-category')} className="bg-white rounded-[2rem] p-6 flex justify-between items-center border border-gray-100 shadow-sm cursor-pointer active:scale-[0.98] transition-all">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center">
+                    <Tag size={18} className="text-[#001D3D]" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-black text-gray-300 uppercase tracking-widest mb-1">Klasifikasi Kategori</p>
-                    <p className={`font-black text-lg tracking-tight ${selectedCategory ? 'text-gray-900' : 'text-gray-300'}`}>
-                      {selectedCategory ? selectedCategory.name : 'Pilih Kategori..'}
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-0.5">Kategori</p>
+                    <p className={`font-bold text-sm ${selectedCategory ? 'text-gray-900' : 'text-gray-300'}`}>
+                      {selectedCategory ? selectedCategory.name : 'Pilih Kategori'}
                     </p>
                   </div>
                 </div>
-                <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 group-hover:text-[#001D3D] transition-all">
-                   <ChevronRight size={20} strokeWidth={3} />
-                </div>
+                <ChevronRight size={18} className="text-gray-300" />
               </div>
 
               {/* Extra Details */}
               <div className="pt-4">
-                <button onClick={() => setIsDetailOpen(!isDetailOpen)} className="w-full flex items-center justify-between text-left group px-2">
-                  <div className="flex items-center gap-2">
-                     <MoreHorizontal size={14} className="text-gray-300" />
-                     <span className="font-black text-[10px] uppercase tracking-[0.2em] text-gray-400">Informasi Tambahan</span>
-                  </div>
+                <button onClick={() => setIsDetailOpen(!isDetailOpen)} className="w-full flex items-center justify-between text-left group">
+                  <span className="font-black text-xs uppercase tracking-[0.15em] text-gray-400">Detail Tambahan</span>
                   <div className={`p-1 bg-gray-100 rounded-lg transition-transform ${isDetailOpen ? 'rotate-180' : ''}`}>
                     <ChevronRight size={14} className="text-gray-400" />
                   </div>
                 </button>
                 {isDetailOpen && (
-                  <div className="mt-4 animate-in fade-in slide-in-from-top-2 duration-500">
-                    <div className="bg-gray-50/50 rounded-[2rem] p-6 border border-gray-100">
+                  <div className="mt-4 animate-in fade-in duration-300">
+                    <div className="bg-gray-50 rounded-[2rem] p-6 border border-gray-100">
                        <textarea 
                         rows={4} 
                         value={description} 
                         onChange={(e) => setDescription(e.target.value)} 
-                        placeholder="Masukkan deskripsi produk, komposisi, atau catatan khusus di sini.." 
-                        className="w-full bg-transparent text-sm font-bold outline-none resize-none leading-relaxed placeholder:text-gray-200"
+                        placeholder="Tulis deskripsi produk di sini..." 
+                        className="w-full bg-transparent text-sm font-medium outline-none resize-none leading-relaxed placeholder-gray-300"
                        />
                     </div>
                   </div>
@@ -512,120 +457,103 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
               </div>
 
               {isEdit && (
-                <div className="pt-10">
-                  <button onClick={handleDeleteProduct} className="w-full py-5 rounded-[2rem] bg-rose-50 text-rose-500 font-black text-[10px] uppercase tracking-[0.2em] flex items-center justify-center gap-3 active:scale-[0.98] transition-all border border-rose-100">
-                    <Trash2 size={18} /> HAPUS PERMANEN
+                <div className="pt-8">
+                  <button onClick={handleDeleteProduct} className="w-full py-4 rounded-2xl bg-rose-50 text-rose-600 font-black text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-all">
+                    <Trash2 size={16} /> Hapus Produk
                   </button>
                 </div>
               )}
             </div>
-          </div>
+          </>
         )}
 
         {activeTab === 'stok' && (
-          <div className="space-y-10 animate-in fade-in duration-500">
-            <div className="bg-[#001D3D] rounded-[2.5rem] p-10 text-white shadow-2xl shadow-blue-900/30 relative overflow-hidden group">
+          <div className="space-y-8 animate-in fade-in duration-300">
+            <div className="bg-gradient-to-br from-[#001D3D] to-[#003566] rounded-[2.5rem] p-8 text-white shadow-xl shadow-blue-900/20 relative overflow-hidden">
                <div className="relative z-10">
-                 <div className="flex justify-between items-start mb-10">
+                 <div className="flex justify-between items-start mb-8">
                     <div>
-                      <p className="text-[10px] font-black text-blue-200 uppercase tracking-[0.3em] mb-2 flex items-center gap-2">
-                         <Layers size={10} /> Saldo Persediaan
-                      </p>
-                      <h3 className="text-6xl font-black tracking-tighter leading-none">{currentStock}</h3>
+                      <p className="text-[10px] font-black text-blue-200 uppercase tracking-[0.2em] mb-1">Stok Tersedia</p>
+                      <h3 className="text-5xl font-black tracking-tight">{currentStock}</h3>
                     </div>
-                    <button onClick={() => setView('view-history')} className="w-14 h-14 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/10 rounded-2xl flex items-center justify-center transition-all active:scale-90">
-                      <History size={24} />
+                    <button onClick={() => setView('view-history')} className="w-12 h-12 bg-white/10 hover:bg-white/20 rounded-2xl flex items-center justify-center transition-colors">
+                      <History size={20} />
                     </button>
                  </div>
-                 <div className="flex items-center justify-between bg-white/10 border border-white/10 rounded-2xl p-5 backdrop-blur-xl">
-                    <div className="flex items-center gap-4">
-                      <div className={`w-3 h-3 rounded-full ${trackStock ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.5)]' : 'bg-white/30'}`} />
-                      <span className="text-[10px] font-black uppercase tracking-widest">Inventory Management</span>
+                 <div className="flex items-center justify-between bg-white/10 rounded-2xl p-4 backdrop-blur-md">
+                    <div className="flex items-center gap-3">
+                      <Package size={18} className="text-blue-200" />
+                      <span className="text-xs font-bold">Lacak Stok Otomatis</span>
                     </div>
-                    <button onClick={() => setTrackStock(!trackStock)} className={`w-12 h-6 rounded-full transition-all relative ${trackStock ? 'bg-emerald-400' : 'bg-white/20'}`}>
-                      <div className={`w-5 h-5 bg-white rounded-full shadow-lg absolute top-0.5 transition-all ${trackStock ? 'left-6.5' : 'left-0.5'}`} />
+                    <button onClick={() => setTrackStock(!trackStock)} className={`w-10 h-5 rounded-full transition-colors relative ${trackStock ? 'bg-emerald-400' : 'bg-white/20'}`}>
+                      <div className={`w-4 h-4 bg-white rounded-full shadow-sm absolute top-0.5 transition-all ${trackStock ? 'left-5.5' : 'left-0.5'}`} />
                     </button>
                  </div>
                </div>
-               <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2 group-hover:scale-125 transition-transform duration-1000" />
+               <div className="absolute top-[-20%] right-[-10%] w-48 h-48 bg-white/5 rounded-full blur-3xl" />
             </div>
 
             {trackStock && (
-              <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-700">
-                <div onClick={() => setView('select-adjustment')} className="bg-white rounded-[2.5rem] p-8 border border-gray-100 shadow-sm flex justify-between items-center cursor-pointer hover:shadow-xl hover:border-[#001D3D] transition-all group active:scale-[0.98]">
-                  <div className="flex items-center gap-5">
-                    <div className="w-14 h-14 bg-amber-50 text-amber-500 rounded-[1.2rem] flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-all duration-500">
-                      <AlertCircle size={24} />
+              <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
+                <div onClick={() => setView('select-adjustment')} className="bg-white rounded-[2rem] p-6 border border-gray-100 shadow-sm flex justify-between items-center cursor-pointer active:scale-[0.98] transition-all">
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600">
+                      <AlertCircle size={20} />
                     </div>
                     <div>
-                      <p className="text-[10px] font-black text-gray-300 uppercase tracking-widest mb-1">Aksi Penyesuaian</p>
-                      <p className="font-black text-lg tracking-tight text-gray-900">{stockAdjustmentType}</p>
+                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-0.5">Penyesuaian</p>
+                      <p className="font-bold text-sm text-gray-900">{stockAdjustmentType}</p>
                     </div>
                   </div>
-                  <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-gray-200 group-hover:text-amber-500 transition-all">
-                     <ChevronRight size={20} strokeWidth={3} />
-                  </div>
+                  <ChevronRight size={18} className="text-gray-300" />
                 </div>
 
-                <div className="bg-gray-50/50 rounded-[3rem] p-10 space-y-8 border border-gray-100 relative overflow-hidden">
-                  <div className="absolute top-0 left-0 w-32 h-32 bg-white/50 rounded-full blur-2xl -translate-x-1/2 -translate-y-1/2" />
-                  
-                  <div className="flex flex-col items-center relative z-10">
-                    <label className="text-[10px] text-gray-300 font-black uppercase tracking-[0.2em] mb-6">Volume Perubahan</label>
-                    <div className="flex items-center gap-6 w-full">
+                <div className="bg-gray-50 rounded-[2.5rem] p-8 space-y-6">
+                  <div className="flex flex-col items-center">
+                    <label className="block text-[10px] text-gray-400 mb-4 font-black uppercase tracking-widest px-1">Jumlah Item</label>
+                    <div className="flex items-center gap-4 w-full">
                       <input 
                         type="number" 
                         value={stockAdjustmentAmount} 
                         onChange={(e) => setStockAdjustmentAmount(e.target.value)} 
                         placeholder="0" 
-                        className="flex-1 bg-white border border-gray-100 rounded-[2rem] p-8 text-5xl font-black outline-none focus:border-[#001D3D] shadow-xl shadow-blue-900/5 text-center placeholder:text-gray-100"
+                        className="flex-1 bg-white border border-gray-100 rounded-2xl p-5 text-3xl font-black outline-none focus:border-[#001D3D] shadow-sm text-center"
                       />
-                      <div className="w-24 h-24 bg-[#001D3D] text-white rounded-[2rem] flex flex-col items-center justify-center shrink-0 shadow-2xl shadow-blue-900/30">
-                        <p className="text-[8px] font-black uppercase tracking-widest mb-2 opacity-50">Result</p>
-                        <p className="text-3xl font-black tracking-tighter leading-none">{finalStockPreview}</p>
+                      <div className="w-20 h-20 bg-white border border-gray-100 rounded-[2rem] flex flex-col items-center justify-center shrink-0 shadow-sm">
+                        <p className="text-[8px] font-black uppercase tracking-tighter text-gray-300 mb-1">Hasil</p>
+                        <p className={`text-2xl font-black ${finalStockPreview < currentStock ? 'text-rose-500' : finalStockPreview > currentStock ? 'text-emerald-500' : 'text-gray-400'}`}>{finalStockPreview}</p>
                       </div>
                     </div>
-                    <div className="mt-8 flex items-center gap-3 text-[10px] font-black text-gray-400 bg-white px-6 py-3 rounded-[1.5rem] border border-gray-100 shadow-sm">
+                    <div className="mt-4 flex items-center gap-2 text-xs font-bold text-gray-400 bg-white px-4 py-2 rounded-full border border-gray-100">
                        <span>{currentStock}</span>
-                       <span className="text-[#001D3D] scale-125">{stockAdjustmentType === 'Penambahan Stok' ? '+' : stockAdjustmentType === 'Pengurangan Stok' ? '-' : '→'}</span>
+                       <span className="text-[#001D3D]">{stockAdjustmentType === 'Penambahan Stok' ? '+' : stockAdjustmentType === 'Pengurangan Stok' ? '-' : '→'}</span>
                        <span>{stockAdjustmentAmount || 0}</span>
-                       <span className="opacity-50">=</span>
-                       <span className="text-[#001D3D] text-xs">{finalStockPreview}</span>
+                       <span>=</span>
+                       <span className="text-[#001D3D]">{finalStockPreview}</span>
                     </div>
                   </div>
 
-                  <div className="space-y-6">
-                    <FormField 
-                      label="Ambang Batas Minimum (Alert)" 
-                      icon={<AlertCircle size={18} />} 
-                      value={minStock} 
-                      onChange={setMinStock} 
-                      type="number"
-                    />
+                  <FormField 
+                    label="Stok Minimum" 
+                    icon={<AlertCircle size={18} />} 
+                    value={minStock} 
+                    onChange={setMinStock} 
+                    type="number"
+                  />
 
-                    <div className="space-y-2">
-                      <label className="text-[10px] text-gray-300 font-black uppercase tracking-widest flex items-center gap-2 ml-1">
-                         <LayoutTemplate size={14}/> Catatan Penyesuaian
-                      </label>
-                      <textarea 
-                        rows={3} 
-                        value={stockNotes} 
-                        onChange={(e) => setStockNotes(e.target.value)} 
-                        placeholder="Alasan perubahan stok.." 
-                        className="w-full bg-white border border-gray-100 rounded-[2rem] p-6 text-sm font-bold outline-none resize-none focus:border-[#001D3D] shadow-xl shadow-blue-900/5 placeholder:text-gray-200"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-[10px] text-gray-400 mb-2 font-black uppercase tracking-widest px-1">Catatan</label>
+                    <textarea 
+                      rows={3} 
+                      value={stockNotes} 
+                      onChange={(e) => setStockNotes(e.target.value)} 
+                      placeholder="Contoh: Stok awal buka cabang" 
+                      className="w-full bg-white border border-gray-100 rounded-2xl p-5 text-sm font-bold outline-none resize-none focus:border-[#001D3D] shadow-sm"
+                    />
                   </div>
                 </div>
               </div>
             )}
-            
-            <div className="py-8 text-center border-t border-gray-50">
-               <p className="text-[10px] text-gray-300 font-black uppercase tracking-[0.4em] flex items-center justify-center gap-2">
-                  <Sparkles size={10} />
-                  Stock Engine v1.2
-               </p>
-            </div>
           </div>
         )}
       </main>
@@ -635,14 +563,11 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         <button 
           onClick={handleSaveProduct} 
           disabled={loading} 
-          className={`w-full py-6 rounded-[2rem] font-black text-xs uppercase tracking-[0.3em] shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-3 ${
-            loading ? 'bg-gray-100 text-gray-300' : 'bg-[#001D3D] text-white shadow-blue-900/30 hover:bg-black'
+          className={`w-full py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${
+            loading ? 'bg-gray-200 text-gray-400' : 'bg-[#001D3D] text-white shadow-blue-900/20 hover:bg-black'
           }`}
         >
-          {loading ? (
-             <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-          ) : <Save size={20} />}
-          <span>{loading ? 'SYNCING DATA...' : (isEdit ? 'PERBARUI KATALOG' : 'TAMBAH KE KATALOG')}</span>
+          {loading ? 'MENYIMPAN...' : (isEdit ? 'PERBARUI PRODUK' : 'SIMPAN PRODUK')}
         </button>
       </div>
     </div>
@@ -652,15 +577,15 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 function FormField({ label, icon, value, onChange, placeholder, type = "text" }) {
   return (
     <div className="space-y-2">
-      <label className="block text-[10px] text-gray-300 font-black uppercase tracking-widest px-1 ml-1">{label}</label>
-      <div className="flex items-center gap-4 bg-white border border-gray-100 rounded-[1.5rem] px-6 py-4 shadow-sm focus-within:border-[#001D3D] focus-within:ring-4 focus-within:ring-[#001D3D]/5 transition-all group">
-        <div className="text-gray-300 group-focus-within:text-[#001D3D] transition-colors shrink-0">{icon}</div>
+      <label className="block text-[10px] text-gray-400 font-black uppercase tracking-widest px-1">{label}</label>
+      <div className="flex items-center gap-4 bg-white border border-gray-100 rounded-2xl px-5 py-4 shadow-sm focus-within:border-[#001D3D] transition-all group">
+        <div className="text-gray-300 group-focus-within:text-[#001D3D] transition-colors">{icon}</div>
         <input 
           type={type} 
           value={value} 
           onChange={(e) => onChange(e.target.value)} 
           placeholder={placeholder}
-          className="flex-1 bg-transparent text-sm font-black outline-none placeholder:text-gray-200"
+          className="flex-1 bg-transparent text-sm font-bold outline-none placeholder-gray-200"
         />
       </div>
     </div>

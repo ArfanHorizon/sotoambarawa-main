@@ -7,28 +7,24 @@ export default function BottomNav({ activeTab, onTabChange }) {
   ]
 
   return (
-    <nav className="shrink-0 bg-white/80 backdrop-blur-md border-t border-gray-100 flex z-[200] safe-bottom md:hidden px-4">
+    <nav className="shrink-0 bg-white/70 backdrop-blur-xl border-t border-white/50 shadow-[0_-4px_30px_rgba(0,0,0,0.03)] flex z-50 safe-bottom md:hidden pb-safe">
       {tabs.map(({ id, label, Icon }) => {
         const isActive = activeTab === id
         return (
           <button
             key={id}
             onClick={() => onTabChange(id)}
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 relative transition-all group ${
-              isActive ? 'text-[#001D3D]' : 'text-gray-300 hover:text-gray-500'
+            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 relative transition-colors ${
+              isActive ? 'text-[#001D3D]' : 'text-gray-400 hover:text-gray-600 active:text-gray-700'
             }`}
             aria-label={label}
             aria-selected={isActive}
           >
             {isActive && (
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 bg-[#ffc300] rounded-full shadow-[0_0_15px_rgba(255,195,0,0.6)] animate-in slide-in-from-top-1 duration-300" />
+              <div className="absolute top-0 left-4 right-4 h-0.5 bg-[#001D3D] rounded-full" />
             )}
-            
-            <div className={`transition-transform duration-300 ${isActive ? 'scale-110 -translate-y-0.5' : 'group-active:scale-90'}`}>
-               <Icon size={20} strokeWidth={isActive ? 2.8 : 2} />
-            </div>
-
-            <span className={`text-[9px] font-black uppercase tracking-[0.15em] transition-all ${isActive ? 'opacity-100' : 'opacity-40'}`}>
+            <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+            <span className={`text-[11px] font-bold ${isActive ? 'text-[#001D3D]' : ''}`}>
               {label}
             </span>
           </button>
