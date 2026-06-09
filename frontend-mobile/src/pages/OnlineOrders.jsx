@@ -4,7 +4,8 @@ import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptMod
 import { createPortal } from 'react-dom'
 import { fetchWithAuth } from '../utils/api'
 
-const API = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
+const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
+const API = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
 
 // ─── Payment logos (same as PaymentMethod.jsx) ───
 function LogoQRIS(){return<div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl"><QrCode size={22} className="text-white"/></div>}

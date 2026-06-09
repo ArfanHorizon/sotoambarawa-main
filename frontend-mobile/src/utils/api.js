@@ -1,4 +1,5 @@
-const API = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';;
+const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
+const API = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
 
 export const fetchWithAuth = async (endpoint, options = {}) => {
   const token = localStorage.getItem('token');

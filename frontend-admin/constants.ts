@@ -1,4 +1,5 @@
-export const API_URL = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
+const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
+export const API_URL = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
 
 export const EXPENSE_CATEGORIES = [
   'Aset dan Perlengkapan',
