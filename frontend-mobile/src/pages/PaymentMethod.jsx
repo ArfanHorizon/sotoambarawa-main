@@ -241,14 +241,8 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
                         : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                     }`}
                   >
-                    {isProcessing ? (
-                      <div className="w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin"></div>
-                    ) : (
-                      <>
-                        <CheckCircle2 size={15} />
-                        <span>BAYAR</span>
-                      </>
-                    )}
+                    <CheckCircle2 size={15} />
+                    <span>BAYAR</span>
                   </button>
                   <NumBtn label="C" onClick={() => setReceivedAmount('0')} isSpecial />
                   <NumBtn label="0" onClick={() => handlePress('0')} />
@@ -322,14 +316,11 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
             >
-              {isProcessing ? (
-                <div className="w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin"></div>
-              ) : (
-                selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'
-              )}
+              {selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'}
             </button>
           </div>
         </div>
+      )}
       {/* Confirmation Modal */}
       {showConfirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 bg-gray-900/40 backdrop-blur-sm animate-in fade-in">
@@ -375,6 +366,16 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Processing Centered Overlay */}
+      {isProcessing && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-gray-900/50 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white p-6 sm:p-8 rounded-[2rem] flex flex-col items-center gap-5 shadow-2xl animate-in zoom-in-95 border border-gray-100">
+            <div className="w-14 h-14 border-4 border-emerald-100 border-t-emerald-600 rounded-full animate-spin"></div>
+            <p className="text-gray-900 font-black tracking-tight text-[15px]">Memproses Pembayaran...</p>
           </div>
         </div>
       )}
