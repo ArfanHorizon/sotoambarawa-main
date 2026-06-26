@@ -110,21 +110,50 @@ function App() {
     return () => eventSource.close()
   }, [isAuthenticated])
 
-  // ─── Fetch Data
+  // ─── Fetch Data (With Stale-While-Revalidate Cache)
   const fetchData = async () => {
     if (!isAuthenticated) return;
-    if (menus.length === 0) setLoading(true)
+    
+    // 1. Baca dari cache (memori lokal) agar langsung tampil
+    const cachedMenus = localStorage.getItem('menusCache');
+    const cachedCategories = localStorage.getItem('categoriesCache');
+    
+    if (cachedMenus) setMenus(JSON.parse(cachedMenus));
+    if (cachedCategories) setCategories(JSON.parse(cachedCategories));
+    
+    // Hanya tampilkan loading jika belum pernah ada cache sama sekali
+    if (!cachedMenus || !cachedCategories) {
+      setLoading(true);
+    }
+    
     try {
+      // 2. Ambil data terbaru dari server di balik layar
       const [menuRes, catRes] = await Promise.all([
         fetchWithAuth('/api/menus'),
         fetchWithAuth('/api/categories')
-      ])
-      if (menuRes.ok) setMenus(await menuRes.json())
-      if (catRes.ok) setCategories(await catRes.json())
+      ]);
+      
+      if (menuRes.ok) {
+        const freshMenus = await menuRes.json();
+        const freshStr = JSON.stringify(freshMenus);
+        // 3. Jika data server berbeda dengan cache, perbarui layar dan cache
+        if (cachedMenus !== freshStr) {
+          setMenus(freshMenus);
+          localStorage.setItem('menusCache', freshStr);
+        }
+      }
+      if (catRes.ok) {
+        const freshCat = await catRes.json();
+        const freshStr = JSON.stringify(freshCat);
+        if (cachedCategories !== freshStr) {
+          setCategories(freshCat);
+          localStorage.setItem('categoriesCache', freshStr);
+        }
+      }
     } catch (err) {
-      console.error('Fetch error', err)
+      console.error('Fetch error', err);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 

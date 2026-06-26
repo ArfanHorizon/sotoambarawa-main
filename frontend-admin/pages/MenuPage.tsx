@@ -32,13 +32,41 @@ const MenuPage: React.FC = () => {
   });
 
   const fetchData = async () => {
+    // 1. Baca dari cache agar langsung tampil
+    const cachedMenus = localStorage.getItem('adminMenusCache');
+    const cachedCategories = localStorage.getItem('adminCategoriesCache');
+    
+    if (cachedMenus) setMenus(JSON.parse(cachedMenus));
+    if (cachedCategories) setCategories(JSON.parse(cachedCategories));
+    
+    if (!cachedMenus || !cachedCategories) {
+      setLoading(true);
+    }
+
     try {
+      // 2. Ambil data asli dari server
       const [mRes, cRes] = await Promise.all([
         fetch(`${API_URL}/api/menus`),
         fetch(`${API_URL}/api/categories`)
       ]);
-      if (mRes.ok) setMenus(await mRes.json());
-      if (cRes.ok) setCategories(await cRes.json());
+      
+      if (mRes.ok) {
+        const freshMenus = await mRes.json();
+        const freshStr = JSON.stringify(freshMenus);
+        // 3. Update UI dan cache jika data server beda dengan cache
+        if (cachedMenus !== freshStr) {
+          setMenus(freshMenus);
+          localStorage.setItem('adminMenusCache', freshStr);
+        }
+      }
+      if (cRes.ok) {
+        const freshCat = await cRes.json();
+        const freshStr = JSON.stringify(freshCat);
+        if (cachedCategories !== freshStr) {
+          setCategories(freshCat);
+          localStorage.setItem('adminCategoriesCache', freshStr);
+        }
+      }
     } catch (err) {
       console.error('Fetch error', err);
     } finally {
