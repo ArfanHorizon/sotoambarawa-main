@@ -465,6 +465,9 @@ app.post('/api/transactions', async (req, res) => {
         include: { items: true }
       });
 
+      // Kumpulkan data stok yang perlu di-update di dalam transaksi
+      // JANGAN panggil notifikasi di sini — notifikasi (HTTP ke Telegram/Discord)
+      // dapat menyebabkan transaksi timeout ("Transaction already closed")
       for (const item of items) {
         const menu = await tx.menu.findFirst({
           where: { name: item.name || item.menuName }
@@ -488,20 +491,29 @@ app.post('/api/transactions', async (req, res) => {
               notes: `Penjualan #${orderNo}`
             }
           });
-
-          // Trigger notifications based on stock level
-          if (newStock <= 5) {
-            notificationService.sendLowStockAlert(menu.id_menu, menu.name, newStock);
-          }
-          // Trigger dedicated out-of-stock alert when stock hits 0 or goes negative
-          if (newStock <= 0) {
-            notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, newStock);
-          }
         }
       }
 
       return updatedTrans;
     });
+
+    // ✅ Transaksi database SELESAI — sekarang kirim notifikasi di luar transaksi
+    // Ini mencegah error "Transaction already closed" akibat HTTP request lambat
+    for (const item of items) {
+      const menu = await prisma.menu.findFirst({
+        where: { name: item.name || item.menuName }
+      });
+      if (menu && menu.trackStock) {
+        const latestMenu = await prisma.menu.findUnique({ where: { id_menu: menu.id_menu } });
+        const stock = latestMenu?.stock ?? 0;
+        if (stock <= 5) {
+          notificationService.sendLowStockAlert(menu.id_menu, menu.name, stock);
+        }
+        if (stock <= 0) {
+          notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, stock);
+        }
+      }
+    }
 
     res.json(transaction);
   } catch (error: any) {
