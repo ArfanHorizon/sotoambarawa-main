@@ -98,6 +98,8 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   const [activeTab, setActiveTab] = useState('tunai')
   const [receivedAmount, setReceivedAmount] = useState('0')
   const [selectedProvider, setSelectedProvider] = useState(null)
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
 
   const received = parseInt(receivedAmount) || 0
   const change = Math.max(0, received - totalAmount)
@@ -115,18 +117,29 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   }
 
   const handleLanjut = () => {
+    setShowConfirm(true)
+  }
+
+  const handleConfirmPay = async () => {
+    setShowConfirm(false)
+    setIsProcessing(true)
     const method = activeTab === 'tunai' ? 'CASH' : (selectedProvider?.name || 'NON-CASH')
-    onSuccess({
-      orderNo: `TRX-${Date.now()}`,
-      method,
-      total: totalAmount,
-      received: activeTab === 'tunai' ? received : totalAmount,
-      change: activeTab === 'tunai' ? change : 0,
-      timestamp: new Date().toLocaleString('id-ID', {
-        day: '2-digit', month: 'short', year: '2-digit',
-        hour: '2-digit', minute: '2-digit'
+    
+    try {
+      await onSuccess({
+        orderNo: `TRX-${Date.now()}`,
+        method,
+        total: totalAmount,
+        received: activeTab === 'tunai' ? received : totalAmount,
+        change: activeTab === 'tunai' ? change : 0,
+        timestamp: new Date().toLocaleString('id-ID', {
+          day: '2-digit', month: 'short', year: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        })
       })
-    })
+    } finally {
+      setIsProcessing(false)
+    }
   }
 
   const quickAmounts = [10000, 20000, 50000, 100000]
@@ -221,15 +234,21 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
                   {[7, 8, 9].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
                   <button
                     onClick={handleLanjut}
-                    disabled={!isEnough}
+                    disabled={!isEnough || isProcessing}
                     className={`row-span-2 font-black text-xs sm:text-sm tracking-widest transition-all flex items-center justify-center gap-1.5 rounded-none ${
-                      isEnough
+                      isEnough && !isProcessing
                         ? 'bg-[#001D3D] text-white hover:bg-[#002d5e] active:scale-[0.98]'
-                        : 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                     }`}
                   >
-                    <CheckCircle2 size={15} />
-                    <span>BAYAR</span>
+                    {isProcessing ? (
+                      <div className="w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin"></div>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={15} />
+                        <span>BAYAR</span>
+                      </>
+                    )}
                   </button>
                   <NumBtn label="C" onClick={() => setReceivedAmount('0')} isSpecial />
                   <NumBtn label="0" onClick={() => handlePress('0')} />
@@ -296,15 +315,66 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
           <div className="max-w-2xl mx-auto">
             <button
               onClick={handleLanjut}
-              disabled={!selectedProvider}
-              className={`w-full py-4 rounded-2xl font-black text-sm tracking-wider transition-all active:scale-[0.98] ${
-                selectedProvider
+              disabled={!selectedProvider || isProcessing}
+              className={`w-full flex justify-center items-center gap-2 py-4 rounded-2xl font-black text-sm tracking-wider transition-all active:scale-[0.98] ${
+                selectedProvider && !isProcessing
                   ? 'bg-[#001D3D] text-white shadow-lg shadow-blue-900/15'
-                  : 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
             >
-              {selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'}
+              {isProcessing ? (
+                <div className="w-5 h-5 border-2 border-gray-400 border-t-white rounded-full animate-spin"></div>
+              ) : (
+                selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'
+              )}
             </button>
+          </div>
+        </div>
+      {/* Confirmation Modal */}
+      {showConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 bg-gray-900/40 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden animate-in zoom-in-95 border border-gray-100">
+            <div className="p-6 text-center">
+              <div className="w-14 h-14 bg-blue-50/80 rounded-full flex items-center justify-center mx-auto mb-4 text-[#001D3D] shadow-sm">
+                <CheckCircle2 size={28} />
+              </div>
+              <h3 className="text-[17px] font-black text-gray-900 mb-2">Pesanan Sudah Sesuai?</h3>
+              <p className="text-[13px] text-gray-500 mb-5 leading-relaxed">
+                Pastikan tagihan dan uang diterima sudah benar sebelum mengirim data pembayaran.
+              </p>
+              
+              <div className="bg-gray-50/80 rounded-2xl p-4 text-left space-y-3 mb-6 text-sm border border-gray-100/60">
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 font-medium">Total Tagihan</span>
+                  <span className="font-black text-base text-gray-900">Rp{totalAmount.toLocaleString('id-ID')}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 font-medium">Metode</span>
+                  <span className="font-bold text-[#001D3D]">{activeTab === 'tunai' ? 'Tunai' : selectedProvider?.name}</span>
+                </div>
+                {activeTab === 'tunai' && (
+                  <div className="flex justify-between items-center text-emerald-600 font-black border-t border-gray-200/60 pt-3 mt-3">
+                    <span>Kembalian</span>
+                    <span className="text-base">Rp{change.toLocaleString('id-ID')}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setShowConfirm(false)}
+                  className="flex-1 py-3.5 bg-gray-100 text-gray-600 font-bold rounded-xl hover:bg-gray-200 active:scale-95 transition-all text-[13px]"
+                >
+                  Periksa Lagi
+                </button>
+                <button 
+                  onClick={handleConfirmPay}
+                  className="flex-1 py-3.5 bg-[#001D3D] text-white font-bold rounded-xl hover:bg-[#002d5e] active:scale-95 transition-all shadow-md shadow-blue-900/20 text-[13px]"
+                >
+                  Ya, Lanjutkan
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
