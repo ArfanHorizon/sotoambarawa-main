@@ -495,6 +495,9 @@ app.post('/api/transactions', async (req, res) => {
       }
 
       return updatedTrans;
+    }, {
+      maxWait: 10000, // 10 seconds max wait to connect to Prisma
+      timeout: 20000  // 20 seconds timeout for the transaction
     });
 
     // Segera merespons ke frontend agar loading tidak lama (SANGAT PENTING)
