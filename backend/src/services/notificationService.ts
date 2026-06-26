@@ -71,30 +71,6 @@ class NotificationService {
         time: now.toISOString()
       });
 
-      // 2. Anti-spam untuk Telegram & Discord: max 1 notif per jam per produk
-      const lastAlert = await prisma.stockAlert.findFirst({
-        where: { id_menu: idMenu },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      const oneHourMs = 1000 * 60 * 60;
-      if (lastAlert && (Date.now() - lastAlert.createdAt.getTime() < oneHourMs)) {
-        // Cek apakah ada penambahan stok setelah alert terakhir
-        const recentRestock = await prisma.stockLog.findFirst({
-          where: {
-            id_menu: idMenu,
-            createdAt: { gt: lastAlert.createdAt },
-            type: { in: ['Penambahan', 'Hitung Ulang', 'Stok Awal'] }
-          }
-        });
-        if (!recentRestock) {
-          console.log(`[ALERT SKIP] ${name} sudah notif < 1 jam lalu (hanya skip Telegram/Discord).`);
-          return;
-        } else {
-          console.log(`[ALERT ALLOWED] ${name} telah direstock, mengizinkan alert baru.`);
-        }
-      }
-
       // 4. Telegram Alert (HTML Mode — lebih kaya)
       if (telegramToken && telegramChatId) {
         const telegramMsg = `${statusEmoji} <b>PERINGATAN STOK ${statusLabel}</b>
@@ -248,34 +224,6 @@ ${stock <= 0
         statusEmoji,
         time: now.toISOString()
       });
-
-      // Anti-spam: cek alert 'OUT_OF_STOCK' terakhir
-      const lastAlert = await prisma.stockAlert.findFirst({
-        where: { id_menu: idMenu, channel: { contains: 'OUT_OF_STOCK' } },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      const oneHourMs = 1000 * 60 * 60;
-      if (lastAlert && (Date.now() - lastAlert.createdAt.getTime() < oneHourMs)) {
-        const recentRestock = await prisma.stockLog.findFirst({
-          where: {
-            id_menu: idMenu,
-            createdAt: { gt: lastAlert.createdAt },
-            type: { in: ['Penambahan', 'Hitung Ulang', 'Stok Awal'] }
-          }
-        });
-        if (!recentRestock) {
-          console.log(`[OUT_OF_STOCK SKIP] ${name} sudah notif habis < 1 jam (hanya skip Telegram/Discord).`);
-          return;
-        }
-      }
-
-      const now = new Date();
-      const timeStr = now.toLocaleString('id-ID', {
-        weekday: 'long', year: 'numeric', month: 'long',
-        day: 'numeric', hour: '2-digit', minute: '2-digit'
-      });
-
 
       // Telegram — pesan urgent merah
       if (telegramToken && telegramChatId) {

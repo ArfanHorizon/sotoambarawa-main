@@ -897,6 +897,42 @@ app.delete('/api/expenses/:id', authenticateToken, async (req: any, res: any) =>
   }
 });
 
+// ─── ALERTS ENDPOINTS ───────────────────────────────────────────────────────────
+app.get('/api/alerts/history', authenticateToken, async (req, res) => {
+  try {
+    const alerts = await prisma.stockAlert.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { menu: { select: { name: true } } }
+    });
+    res.json(alerts);
+  } catch (error) {
+    console.error('Failed to fetch alerts:', error);
+    res.status(500).json({ error: 'Failed to fetch alerts' });
+  }
+});
+
+app.post('/api/alerts/test', authenticateToken, isAdmin, async (req: any, res: any) => {
+  try {
+    // This will force a test alert to Telegram and Discord bypassing anti-spam
+    // It creates a dummy alert for a random menu or a fake menu
+    const menu = await prisma.menu.findFirst();
+    const menuName = menu ? menu.name : 'TEST MENU';
+    
+    // We will just invoke the notificationService directly but using a fake stock
+    // Wait, notificationService directly writes to DB, which is fine for testing
+    if (menu) {
+      await notificationService.sendOutOfStockAlert(menu.id_menu, `[TEST] ${menuName}`, -99);
+      res.json({ message: 'Test notification sent! Check your Telegram/Discord.' });
+    } else {
+      res.status(400).json({ error: 'No menu available to test.' });
+    }
+  } catch (error) {
+    console.error('Failed to send test alert:', error);
+    res.status(500).json({ error: 'Failed to send test alert' });
+  }
+});
+
 if (process.env.NODE_ENV !== 'production') {
   app.listen(PORT, () => {
     console.log(`Backend API listening on http://localhost:${PORT}`);

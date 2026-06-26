@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { API_URL } from '../constants';
-import { Save, Store, Mail, Phone, MessageCircle, Info } from 'lucide-react';
+import { Save, Store, Mail, Phone, MessageCircle, Info, BellRing } from 'lucide-react';
 
 const SettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<Record<string, string>>({
@@ -12,6 +12,7 @@ const SettingsPage: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -55,6 +56,25 @@ const SettingsPage: React.FC = () => {
       alert('Terjadi kesalahan saat menyimpan pengaturan');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleTestAlert = async () => {
+    setIsTesting(true);
+    try {
+      const res = await fetchWithAuth('/api/alerts/test', {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert(data.message);
+      } else {
+        alert('Gagal: ' + data.error);
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan saat test notifikasi');
+    } finally {
+      setIsTesting(false);
     }
   };
 
@@ -165,7 +185,17 @@ const SettingsPage: React.FC = () => {
             </div>
           </div>
           
-          <div className="pt-6 mt-10 border-t border-gray-100 flex justify-end">
+          <div className="pt-6 mt-10 border-t border-gray-100 flex justify-between items-center">
+            <button 
+              type="button" 
+              onClick={handleTestAlert}
+              disabled={isTesting}
+              className="flex items-center gap-2 bg-blue-50 text-blue-600 hover:bg-blue-100 px-6 py-3 rounded-2xl font-bold transition-all disabled:opacity-70 disabled:cursor-not-allowed border border-blue-200"
+            >
+              <BellRing size={18} />
+              {isTesting ? 'Mengirim Test...' : 'Test Peringatan Stok'}
+            </button>
+
             <button 
               type="submit" 
               disabled={isSaving}
