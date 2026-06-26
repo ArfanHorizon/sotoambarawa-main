@@ -452,8 +452,12 @@ app.post('/api/transactions', async (req, res) => {
         include: { items: true }
       });
 
-      const dateFrag = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '');
-      const orderNo = `TRX-${dateFrag}${trans.id_transaction}`;
+      // Gunakan format manual agar kompatibel di semua environment (Vercel Linux tidak selalu punya locale id-ID)
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yy = String(now.getFullYear()).slice(-2);
+      const orderNo = `TRX-${dd}${mm}${yy}${trans.id_transaction}`;
 
       const updatedTrans = await tx.transaction.update({
         where: { id_transaction: trans.id_transaction },
@@ -500,9 +504,9 @@ app.post('/api/transactions', async (req, res) => {
     });
 
     res.json(transaction);
-  } catch (error) {
+  } catch (error: any) {
     console.error("Transaction Error:", error);
-    res.status(500).json({ error: 'Failed to create transaction' });
+    res.status(500).json({ error: error.message || 'Failed to create transaction' });
   }
 });
 

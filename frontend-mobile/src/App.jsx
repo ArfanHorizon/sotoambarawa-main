@@ -247,13 +247,37 @@ function App() {
         cashierName: currentUser?.username || 'Kasir'
       }
 
-      const res = await fetchWithAuth('/api/transactions', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      })
+      console.log('[PAY] Sending payload:', JSON.stringify(payload))
+
+      // Retry up to 2 times for network failures
+      let res = null
+      let lastErr = null
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const controller = new AbortController()
+          const timeout = setTimeout(() => controller.abort(), 15000)
+          res = await fetchWithAuth('/api/transactions', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          })
+          clearTimeout(timeout)
+          console.log(`[PAY] Attempt ${attempt} status: ${res.status}`)
+          break // success - exit retry loop
+        } catch (fetchErr) {
+          lastErr = fetchErr
+          console.warn(`[PAY] Attempt ${attempt} failed:`, fetchErr.message)
+          if (attempt < 2) await new Promise(r => setTimeout(r, 1000))
+        }
+      }
+
+      if (!res) {
+        throw lastErr || new Error('Semua percobaan gagal')
+      }
 
       if (res.ok) {
         const saved = await res.json()
+        console.log('[PAY] Transaction saved:', saved.id_transaction, 'Queue:', saved.queueNo)
         setLastTransaction({ ...data, id_transaction: saved.id_transaction, queueNo: saved.queueNo, notes: saved.notes, items: cartItems })
         setCartItems([])
         setOrderType('')
@@ -261,13 +285,21 @@ function App() {
         setSelectedCustomer(null)
         setCurrentView('success')
       } else {
-        const errData = await res.json().catch(() => ({}))
-        setErrorMessage(errData.error || res.statusText)
+        let errMsg = `Server Error (${res.status})`
+        try {
+          const errData = await res.json()
+          errMsg = errData.error || errMsg
+        } catch (_) {}
+        console.error('[PAY] Server rejected:', errMsg)
+        setErrorMessage(errMsg)
         setCurrentView('failed')
       }
     } catch (err) {
-      console.error('Transaction error', err)
-      setErrorMessage('Kesalahan Jaringan. Pastikan server berjalan.')
+      console.error('[PAY] Transaction error:', err)
+      const msg = err.name === 'AbortError'
+        ? 'Koneksi timeout. Server terlalu lama merespons.'
+        : 'Kesalahan Jaringan. Pastikan server berjalan.'
+      setErrorMessage(msg)
       setCurrentView('failed')
     }
   }
