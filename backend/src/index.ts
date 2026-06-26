@@ -429,6 +429,8 @@ app.post('/api/transactions', async (req, res) => {
   const { orderType, paymentType, totalAmount, items, cashierName, notes, customerName } = req.body;
 
   try {
+    let alertsToSend: any[] = [];
+    
     const transaction = await prisma.$transaction(async (tx) => {
       const queueNo = await getNextQueueNo(tx);
       const trans = await tx.transaction.create({
@@ -491,6 +493,13 @@ app.post('/api/transactions', async (req, res) => {
               notes: `Penjualan #${orderNo}`
             }
           });
+
+          // Collect alerts to send after transaction commits
+          if (newStock <= 0) {
+            alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'out' });
+          } else if (newStock <= 5) {
+            alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'low' });
+          }
         }
       }
 
@@ -500,34 +509,18 @@ app.post('/api/transactions', async (req, res) => {
       timeout: 20000  // 20 seconds timeout for the transaction
     });
 
-    // Segera merespons ke frontend agar loading tidak lama (SANGAT PENTING)
-    res.json(transaction);
-
-    // ✅ Jalankan cek stok dan notifikasi di BACKGROUND (Fire and Forget)
-    // Ini memastikan response sudah sampai ke kasir sebelum notifikasi Telegram diproses
-    (async () => {
-      try {
-        for (const item of items) {
-          const menu = await prisma.menu.findFirst({
-            where: { name: item.name || item.menuName }
-          });
-          if (menu && menu.trackStock) {
-            const latestMenu = await prisma.menu.findUnique({ where: { id_menu: menu.id_menu } });
-            const stock = latestMenu?.stock ?? 0;
-            
-            // Note: Tidak menggunakan await agar tidak saling menunggu
-            if (stock <= 5) {
-              notificationService.sendLowStockAlert(menu.id_menu, menu.name, stock).catch(e => console.error(e));
-            }
-            if (stock <= 0) {
-              notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, stock).catch(e => console.error(e));
-            }
-          }
+    // ✅ Execute notifications before sending response to ensure Vercel doesn't freeze the process
+    if (alertsToSend.length > 0) {
+      await Promise.allSettled(alertsToSend.map(alert => {
+        if (alert.type === 'out') {
+          return notificationService.sendOutOfStockAlert(alert.id_menu, alert.name, alert.stock);
+        } else {
+          return notificationService.sendLowStockAlert(alert.id_menu, alert.name, alert.stock);
         }
-      } catch (err) {
-        console.error("Background Notification Error:", err);
-      }
-    })();
+      }));
+    }
+
+    res.json(transaction);
 
   } catch (error: any) {
     console.error("Transaction Error:", error);

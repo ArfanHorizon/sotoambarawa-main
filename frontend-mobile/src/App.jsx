@@ -16,10 +16,8 @@ import CustomerManagement from './pages/CustomerManagement'
 import OnlineOrders from './pages/OnlineOrders'
 import LoginPage from './pages/LoginPage'
 import InstallPWA from './components/InstallPWA'
-import { fetchWithAuth } from './utils/api'
+import { fetchWithAuth, API } from './utils/api'
 import { ShoppingCart, BellRing, X, LogOut } from 'lucide-react'
-
-const API = window.location.origin
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)

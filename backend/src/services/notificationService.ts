@@ -51,7 +51,27 @@ class NotificationService {
 
       console.log(`[ALERT TRIGGERED] ${name} stok rendah: ${stock}`);
 
-      // 2. Anti-spam: max 1 notif per jam per produk
+      const now = new Date();
+      const timeStr = now.toLocaleString('id-ID', {
+        weekday: 'long', year: 'numeric', month: 'long',
+        day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+
+      const statusEmoji = stock <= 0 ? '🔴' : stock <= 2 ? '🟠' : '🟡';
+      const statusLabel = stock <= 0 ? 'HABIS / MINUS' : stock <= 2 ? 'KRITIS' : 'RENDAH';
+
+      // 3. Realtime SSE Push ke Frontend (SELALU DIKIRIM agar popup selalu muncul di kasir tiap transaksi)
+      broadcastSseAlert({
+        type: 'LOW_STOCK',
+        idMenu,
+        name,
+        stock,
+        statusLabel,
+        statusEmoji,
+        time: now.toISOString()
+      });
+
+      // 2. Anti-spam untuk Telegram & Discord: max 1 notif per jam per produk
       const lastAlert = await prisma.stockAlert.findFirst({
         where: { id_menu: idMenu },
         orderBy: { createdAt: 'desc' }
@@ -68,32 +88,12 @@ class NotificationService {
           }
         });
         if (!recentRestock) {
-          console.log(`[ALERT SKIP] ${name} sudah notif < 1 jam lalu.`);
+          console.log(`[ALERT SKIP] ${name} sudah notif < 1 jam lalu (hanya skip Telegram/Discord).`);
           return;
         } else {
           console.log(`[ALERT ALLOWED] ${name} telah direstock, mengizinkan alert baru.`);
         }
       }
-
-      const now = new Date();
-      const timeStr = now.toLocaleString('id-ID', {
-        weekday: 'long', year: 'numeric', month: 'long',
-        day: 'numeric', hour: '2-digit', minute: '2-digit'
-      });
-
-      const statusEmoji = stock <= 0 ? '🔴' : stock <= 2 ? '🟠' : '🟡';
-      const statusLabel = stock <= 0 ? 'HABIS / MINUS' : stock <= 2 ? 'KRITIS' : 'RENDAH';
-
-      // 3. Realtime SSE Push ke Frontend
-      broadcastSseAlert({
-        type: 'LOW_STOCK',
-        idMenu,
-        name,
-        stock,
-        statusLabel,
-        statusEmoji,
-        time: now.toISOString()
-      });
 
       // 4. Telegram Alert (HTML Mode — lebih kaya)
       if (telegramToken && telegramChatId) {
@@ -229,6 +229,26 @@ ${stock <= 0
 
       console.log(`[OUT OF STOCK] ${name}: ${stock}`);
 
+      const now = new Date();
+      const timeStr = now.toLocaleString('id-ID', {
+        weekday: 'long', year: 'numeric', month: 'long',
+        day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+
+      const statusEmoji = '🔴';
+      const statusLabel = 'STOK HABIS';
+
+      // Realtime SSE Push ke Frontend (SELALU DIKIRIM)
+      broadcastSseAlert({
+        type: 'OUT_OF_STOCK',
+        idMenu,
+        name,
+        stock,
+        statusLabel,
+        statusEmoji,
+        time: now.toISOString()
+      });
+
       // Anti-spam: cek alert 'OUT_OF_STOCK' terakhir
       const lastAlert = await prisma.stockAlert.findFirst({
         where: { id_menu: idMenu, channel: { contains: 'OUT_OF_STOCK' } },
@@ -245,7 +265,7 @@ ${stock <= 0
           }
         });
         if (!recentRestock) {
-          console.log(`[OUT_OF_STOCK SKIP] ${name} sudah notif habis < 1 jam.`);
+          console.log(`[OUT_OF_STOCK SKIP] ${name} sudah notif habis < 1 jam (hanya skip Telegram/Discord).`);
           return;
         }
       }
@@ -256,16 +276,6 @@ ${stock <= 0
         day: 'numeric', hour: '2-digit', minute: '2-digit'
       });
 
-      // SSE realtime ke frontend
-      broadcastSseAlert({
-        type: 'OUT_OF_STOCK',
-        idMenu,
-        name,
-        stock,
-        statusLabel: stock < 0 ? 'MINUS' : 'HABIS',
-        statusEmoji: '🔴',
-        time: now.toISOString()
-      });
 
       // Telegram — pesan urgent merah
       if (telegramToken && telegramChatId) {
