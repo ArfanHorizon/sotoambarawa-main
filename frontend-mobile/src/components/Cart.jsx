@@ -62,6 +62,18 @@ export default function Cart({
     )
   }
 
+  const onUpdateNotes = (id, notes) => {
+    setCartItems(current =>
+      current.map(item => {
+        const itemId = item.id_menu || item.id
+        if (itemId === id) {
+          return { ...item, notes }
+        }
+        return item
+      })
+    )
+  }
+
   const handleClear = () => {
     if (window.confirm('Hapus semua pesanan?')) {
       setCartItems([])
@@ -79,7 +91,6 @@ export default function Cart({
 
   const ORDER_TYPES = [
     { label: 'Bawa Pulang', value: 'Bawa pulang' },
-    { label: 'Pesan Antar', value: 'Pesan antar' },
     { label: 'Makan di Tempat', value: 'Makan di tempat' },
   ]
 
@@ -157,18 +168,7 @@ export default function Cart({
                 </button>
               ))}
             </div>
-            
-            {/* Notes Input */}
-            <div className="mt-5 pt-5 border-t border-gray-100">
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Catatan Pesanan</p>
-              <textarea
-                value={orderNotes}
-                onChange={(e) => setOrderNotes(e.target.value)}
-                placeholder="Contoh: Sambal dipisah, kerupuk banyak..."
-                className="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-100 focus:border-[#001D3D] transition-all outline-none resize-none"
-                rows="2"
-              />
-            </div>
+            {/* Global notes removed */}
 
             {orderType && (
               <p className="text-[11px] text-[#001D3D] font-bold mt-3 flex items-center gap-1.5 opacity-80 bg-blue-50/50 w-fit px-2 py-1 rounded-md">
@@ -219,7 +219,7 @@ export default function Cart({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between bg-gray-50 rounded-xl p-2">
+                    <div className="flex items-center justify-between bg-gray-50 rounded-xl p-2 mb-2">
                       <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-2">Kuantitas</p>
                       <div className="flex items-center bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
                         <button
@@ -238,6 +238,16 @@ export default function Cart({
                           <Plus size={16} strokeWidth={3} />
                         </button>
                       </div>
+                    </div>
+                    
+                    <div className="bg-white rounded-xl border border-gray-100 p-2">
+                      <input 
+                        type="text" 
+                        value={item.notes || ''}
+                        onChange={(e) => onUpdateNotes(itemId, e.target.value)}
+                        placeholder="Catatan (opsional)..."
+                        className="w-full bg-transparent text-xs outline-none text-gray-700 placeholder-gray-300"
+                      />
                     </div>
                   </div>
                 )

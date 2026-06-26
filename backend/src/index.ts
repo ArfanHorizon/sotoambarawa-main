@@ -386,19 +386,34 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
           }
         });
       } else if (adjustmentType && adjustmentAmount) {
+        const amt = Math.round(safeNum(adjustmentAmount));
         await prisma.stockLog.create({
           data: {
             id_menu: updatedMenu.id_menu,
             type: adjustmentType.replace(' Stok', ''),
-            amount: Math.round(safeNum(adjustmentAmount)),
+            amount: amt,
             resultStock: updatedMenu.stock,
             notes: adjustmentNotes || 'Penyesuaian manual di mode edit'
           }
         });
+
+        // Trigger restock alert if it is a positive adjustment
+        if (adjustmentType === 'Penambahan Stok' && amt > 0) {
+          notificationService.sendRestockAlert(
+            updatedMenu.id_menu,
+            updatedMenu.name,
+            amt,
+            updatedMenu.stock,
+            adjustmentNotes || 'Penyesuaian manual di mode edit'
+          ).catch(err => console.error('Restock alert error:', err));
+        }
       }
 
-      // Check for low stock alert
-      if (updatedMenu.stock <= 5) {
+      // Check for low/out of stock alert
+      const limit = updatedMenu.minStock > 0 ? updatedMenu.minStock : 5;
+      if (updatedMenu.stock <= 0) {
+        notificationService.sendOutOfStockAlert(updatedMenu.id_menu, updatedMenu.name, updatedMenu.stock);
+      } else if (updatedMenu.stock <= limit) {
         notificationService.sendLowStockAlert(updatedMenu.id_menu, updatedMenu.name, updatedMenu.stock);
       }
     }
@@ -447,6 +462,7 @@ app.post('/api/transactions', async (req, res) => {
               menuName: item.name || item.menuName,
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
+              notes: item.notes || null,
               id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
           }
@@ -495,9 +511,10 @@ app.post('/api/transactions', async (req, res) => {
           });
 
           // Collect alerts to send after transaction commits
+          const limit = menu.minStock > 0 ? menu.minStock : 5;
           if (newStock <= 0) {
             alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'out' });
-          } else if (newStock <= 5) {
+          } else if (newStock <= limit) {
             alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'low' });
           }
         }
@@ -545,6 +562,8 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
     if (!transaction) return res.status(404).json({ error: 'Transaction not found' });
     if (transaction.status === 'refund') return res.status(400).json({ error: 'Already refunded' });
 
+    const alertsToSend: any[] = [];
+
     await prisma.$transaction(async (tx) => {
       // 1. Update status
       await tx.transaction.update({
@@ -574,9 +593,24 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
               notes: `Refund #${transaction.orderNo}`
             }
           });
+
+          // Collect restock alert to be sent post-transaction
+          alertsToSend.push({
+            id_menu: menu.id_menu,
+            name: menu.name,
+            addedAmount: item.quantity,
+            newStock
+          });
         }
       }
     });
+
+    // Send restock alerts after transaction commit
+    if (alertsToSend.length > 0) {
+      await Promise.allSettled(alertsToSend.map(alert => 
+        notificationService.sendRestockAlert(alert.id_menu, alert.name, alert.addedAmount, alert.newStock, `Refund #${transaction.orderNo}`)
+      ));
+    }
 
     res.json({ message: 'Refund successful' });
   } catch (error) {
@@ -686,6 +720,7 @@ app.post('/api/online-order', async (req, res) => {
               menuName: item.name,
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
+              notes: item.notes || null,
               id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
           }
@@ -767,8 +802,12 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
               notes: `Pesanan Online #${updated.orderNo}`
             }
           });
-          if (newStock <= 5) notificationService.sendLowStockAlert(menu.id_menu, menu.name, newStock);
-          if (newStock <= 0) notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, newStock);
+          const limit = menu.minStock > 0 ? menu.minStock : 5;
+          if (newStock <= 0) {
+            notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, newStock).catch(e => {});
+          } else if (newStock <= limit) {
+            notificationService.sendLowStockAlert(menu.id_menu, menu.name, newStock).catch(e => {});
+          }
         }
       }
     }

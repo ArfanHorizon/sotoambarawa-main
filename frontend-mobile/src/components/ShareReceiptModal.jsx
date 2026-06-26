@@ -16,7 +16,10 @@ function drawReceiptToCanvas(transaction, settings) {
   let lines = 0;
   lines += 5;  
   lines += 4;  
-  items.forEach(() => { lines += 2; }); 
+  items.forEach((item) => { 
+    lines += 2; 
+    if (item.notes) lines += 1;
+  }); 
   if (transaction.notes) {
     const estimatedNoteLines = Math.ceil(transaction.notes.length / 35) + 1;
     lines += estimatedNoteLines;
@@ -116,6 +119,15 @@ function drawReceiptToCanvas(transaction, settings) {
     ctx.fillText(name, PAD, y);
     y += LINE_H;
 
+    if (item.notes) {
+      ctx.font = 'italic 14px "Courier New", Courier, monospace';
+      ctx.fillStyle = '#666666';
+      ctx.fillText(`* ${item.notes}`, PAD + 10, y);
+      y += 20;
+    }
+
+    ctx.font = 'bold 17px "Courier New", Courier, monospace';
+    ctx.fillStyle = '#111111';
     const qtyText = `${item.quantity} x ${item.price.toLocaleString('id-ID')}`;
     const totalText = (item.quantity * item.price).toLocaleString('id-ID');
     drawRow(qtyText, totalText, 16);
@@ -198,6 +210,7 @@ export const ThermalReceipt = React.forwardRef(({ transaction, className = "" },
         {(transaction.items || []).map((item, idx) => (
           <div key={idx} className="space-y-0.5">
             <span className="block font-black text-black">{item.menuName || item.name}</span>
+            {item.notes && <span className="block text-gray-500 italic pl-2 leading-tight"> * {item.notes}</span>}
             <div className="flex justify-between">
               <span>{item.quantity} x {item.price.toLocaleString('id-ID')}</span>
               <span className="font-bold">{(item.quantity * item.price).toLocaleString('id-ID')}</span>
@@ -322,7 +335,7 @@ Pelanggan : ${transaction.customerName || 'Umum / Guest'}
 Tanggal   : ${transaction.timestamp}${transaction.queueNo ? `\nANTRIAN   : #${transaction.queueNo}` : ''}${transaction.notes ? `\nCatatan   : ${transaction.notes}` : ''}
 ----------------------------
 ${(transaction.items || []).map(item => `
-${item.menuName || item.name}
+${item.menuName || item.name}${item.notes ? `\n  * ${item.notes}` : ''}
 ${item.quantity} x ${item.price.toLocaleString('id-ID')}    ${(item.quantity * item.price).toLocaleString('id-ID')}`).join('\n')}
 ----------------------------
 Sub Total  : ${transaction.total.toLocaleString('id-ID')}

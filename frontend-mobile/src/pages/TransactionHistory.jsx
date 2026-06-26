@@ -182,9 +182,12 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
               <div className="bg-gray-50 rounded-xl p-4 mb-4">
                 <p className="text-xs font-bold text-gray-500 mb-3 uppercase tracking-wider">{selectedTrx.orderType || 'Makan di tempat'}</p>
                 {(selectedTrx.items || []).map((item, i) => (
-                  <div key={i} className="flex justify-between text-sm py-1.5">
-                    <span className="text-gray-700">{item.quantity} {item.menuName}</span>
-                    <span className="font-bold">Rp{(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                  <div key={i} className="py-1.5 border-b border-gray-100 last:border-0">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-700">{item.quantity} {item.menuName}</span>
+                      <span className="font-bold">Rp{(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                    </div>
+                    {item.notes && <p className="text-[11px] text-gray-400 italic pl-3 mt-0.5">* {item.notes}</p>}
                   </div>
                 ))}
                 <div className="border-t border-gray-200 mt-3 pt-3 flex justify-between text-sm">

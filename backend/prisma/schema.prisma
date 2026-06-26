@@ -99,6 +99,7 @@ model TransactionItem {
   menuName            String
   quantity            Int
   price               Float
+  notes               String?
   transaction         Transaction @relation(fields: [id_transaction], references: [id_transaction])
   menu                Menu?       @relation(fields: [id_menu], references: [id_menu], onDelete: SetNull)
 }

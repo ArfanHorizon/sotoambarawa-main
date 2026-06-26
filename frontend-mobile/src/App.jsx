@@ -17,7 +17,7 @@ import OnlineOrders from './pages/OnlineOrders'
 import LoginPage from './pages/LoginPage'
 import InstallPWA from './components/InstallPWA'
 import { fetchWithAuth, API } from './utils/api'
-import { ShoppingCart, BellRing, X, LogOut } from 'lucide-react'
+import { ShoppingCart, BellRing, X, LogOut, AlertTriangle } from 'lucide-react'
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -61,6 +61,7 @@ function App() {
   const [editingProduct, setEditingProduct] = useState(null)
   const [stockToasts, setStockToasts] = useState([])
   const [pendingOnlineOrders, setPendingOnlineOrders] = useState(0)
+  const [stockAlertModal, setStockAlertModal] = useState(null)
   const sseRef = useRef(null)
   const onlinePollRef = useRef(null)
 
@@ -87,7 +88,7 @@ function App() {
     eventSource.onmessage = (event) => {
       try {
         const alertData = JSON.parse(event.data)
-        if (alertData.type === 'LOW_STOCK' || alertData.type === 'OUT_OF_STOCK') {
+        if (alertData.type === 'LOW_STOCK' || alertData.type === 'OUT_OF_STOCK' || alertData.type === 'RESTOCK') {
           const id = Date.now()
           setStockToasts(prev => [{ ...alertData, id }, ...prev.slice(0, 3)])
           setTimeout(() => {
@@ -176,12 +177,21 @@ function App() {
     const existing = cartItems.find(i => (i.id_menu || i.id) === menuId)
 
     if (menu.trackStock) {
-      const inCart = existing ? existing.quantity : 0
-      if (inCart >= menu.stock) {
-        const remaining = menu.stock - inCart
-        if (!window.confirm(
-          `Peringatan: Stok "${menu.name}" ${menu.stock <= 0 ? 'sudah habis/minus' : `tinggal ${remaining} lagi`}.\n\nLanjutkan tambah ke keranjang?`
-        )) return
+      if (menu.stock <= 0) {
+        setStockAlertModal({
+          title: 'Stok Habis / Minus',
+          message: `Menu "${menu.name}" sudah habis atau bernilai minus dari awal.`,
+          items: [{ name: menu.name, stock: menu.stock }]
+        });
+      } else {
+        const limit = menu.minStock > 0 ? menu.minStock : 5;
+        if (menu.stock <= limit) {
+          setStockAlertModal({
+            title: 'Stok Menipis',
+            message: `Menu "${menu.name}" memiliki stok yang tinggal sedikit.`,
+            items: [{ name: menu.name, stock: menu.stock }]
+          });
+        }
       }
     }
 
@@ -240,7 +250,9 @@ function App() {
         items: cartItems.map(item => ({
           name: item.name,
           price: item.isManual ? item.price : getActivePrice(item, orderType),
-          quantity: item.quantity
+          quantity: item.quantity,
+          notes: item.notes || null,
+          id_menu: item.id_menu || undefined
         })),
         cashierName: currentUser?.username || 'Kasir'
       }
@@ -287,6 +299,42 @@ function App() {
       setErrorMessage(msg)
       setCurrentView('failed')
     }
+  }
+
+  const handleBackToMainFromSuccess = async () => {
+    try {
+      const res = await fetchWithAuth('/api/menus');
+      if (res.ok) {
+        const latestMenus = await res.json();
+        setMenus(latestMenus);
+
+        if (lastTransaction && lastTransaction.items) {
+          const lowStockAlerts = [];
+          for (const txItem of lastTransaction.items) {
+            const updatedMenu = latestMenus.find(m => m.name === txItem.name);
+            if (updatedMenu && updatedMenu.trackStock) {
+              const limit = updatedMenu.minStock > 0 ? updatedMenu.minStock : 5;
+              if (updatedMenu.stock <= 0) {
+                lowStockAlerts.push({ name: updatedMenu.name, stock: updatedMenu.stock });
+              } else if (updatedMenu.stock <= limit) {
+                lowStockAlerts.push({ name: updatedMenu.name, stock: updatedMenu.stock });
+              }
+            }
+          }
+
+          if (lowStockAlerts.length > 0) {
+            setStockAlertModal({
+              title: 'Peringatan Stok Pasca Transaksi',
+              message: 'Beberapa menu yang baru saja Anda pesan memiliki stok kritis atau telah habis/minus.',
+              items: lowStockAlerts
+            });
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Failed to check post-transaction stock', e);
+    }
+    setCurrentView('main');
   }
 
   // ─── Views
@@ -397,7 +445,7 @@ function App() {
         return (
           <TransactionSuccess
             transaction={lastTransaction}
-            onNewOrder={() => setCurrentView('main')}
+            onNewOrder={handleBackToMainFromSuccess}
           />
         )
       default:
@@ -508,10 +556,25 @@ function App() {
         {stockToasts.length > 0 && (
           <div className="fixed top-16 right-3 z-[200] flex flex-col gap-2 w-[300px] max-w-[calc(100vw-24px)]">
             {stockToasts.map(toast => {
-              const isHabis = toast.stock <= 0
-              const isKritis = toast.stock > 0 && toast.stock <= 2
-              const bgClass = isHabis ? 'from-red-600 to-red-700' : isKritis ? 'from-orange-500 to-orange-600' : 'from-amber-500 to-yellow-500'
-              const label = isHabis ? (toast.stock < 0 ? 'STOK MINUS' : 'STOK HABIS') : isKritis ? 'STOK KRITIS' : 'STOK RENDAH'
+              const isRestock = toast.type === 'RESTOCK'
+              const isHabis = !isRestock && toast.stock <= 0
+              const isKritis = !isRestock && toast.stock > 0 && toast.stock <= 2
+
+              const bgClass = isRestock
+                ? 'from-emerald-500 to-teal-600'
+                : isHabis
+                  ? 'from-red-600 to-red-700'
+                  : isKritis
+                    ? 'from-orange-500 to-orange-600'
+                    : 'from-amber-500 to-yellow-500'
+
+              const label = isRestock
+                ? 'RESTOCK PRODUK'
+                : isHabis
+                  ? (toast.stock < 0 ? 'STOK MINUS' : 'STOK HABIS')
+                  : isKritis
+                    ? 'STOK KRITIS'
+                    : 'STOK RENDAH'
 
               return (
                 <div key={toast.id} className={`bg-gradient-to-br ${bgClass} text-white rounded-xl p-3.5 shadow-2xl relative overflow-hidden`}>
@@ -523,7 +586,11 @@ function App() {
                     <div className="min-w-0">
                       <p className="text-[9px] font-black uppercase tracking-widest opacity-75 mb-0.5">{label}</p>
                       <p className="font-black text-[13px] leading-tight truncate">{toast.name}</p>
-                      <p className="text-[11px] mt-0.5 opacity-90">Sisa: <span className="font-black text-base leading-none">{toast.stock}</span></p>
+                      <p className="text-[11px] mt-0.5 opacity-90">
+                        {isRestock
+                          ? `Ditambah: +${toast.addedAmount} (Total: ${toast.stock})`
+                          : <>Sisa: <span className="font-black text-base leading-none">{toast.stock}</span></>}
+                      </p>
                     </div>
                   </div>
                   <div className="mt-2.5 h-0.5 bg-white/25 rounded-full overflow-hidden">
@@ -541,6 +608,40 @@ function App() {
             to { width: 0%; }
           }
         `}</style>
+        {stockAlertModal && (
+          <div className="fixed inset-0 bg-black/60 z-[999] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white rounded-[2rem] w-full max-w-sm overflow-hidden shadow-2xl border border-gray-100 p-6 flex flex-col items-center text-center animate-in zoom-in-95 duration-200">
+              <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mb-4">
+                <AlertTriangle size={32} />
+              </div>
+              <h3 className="font-black text-lg text-gray-900 tracking-tight mb-2">{stockAlertModal.title}</h3>
+              <p className="text-xs text-gray-500 mb-4">{stockAlertModal.message}</p>
+              
+              {stockAlertModal.items && stockAlertModal.items.length > 0 && (
+                <div className="w-full bg-gray-50 rounded-2xl p-4 mb-5 max-h-40 overflow-y-auto no-scrollbar space-y-2 text-left">
+                  {stockAlertModal.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between items-center text-xs border-b border-gray-100 last:border-b-0 pb-1.5 last:pb-0">
+                      <span className="font-bold text-gray-700 truncate pr-2">{item.name}</span>
+                      <span className={`font-black shrink-0 px-2 py-0.5 rounded text-[10px] ${
+                        item.stock <= 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
+                      }`}>
+                        {item.stock <= 0 ? `HABIS (${item.stock})` : `${item.stock} Pcs`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              <button 
+                onClick={() => setStockAlertModal(null)}
+                className="w-full bg-[#001D3D] text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-black transition-all active:scale-[0.98] shadow-lg shadow-blue-900/10"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        )}
+
         <InstallPWA />
       </div>
     </div>

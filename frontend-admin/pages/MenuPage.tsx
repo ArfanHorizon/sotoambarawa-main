@@ -220,7 +220,7 @@ const MenuPage: React.FC = () => {
                   <td className="px-6 py-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-gray-900">Rp {menu.price.toLocaleString('id-ID')}</span>
-                      {(menu.priceTakeaway || menu.priceDelivery) && (
+                      {(menu.priceTakeaway || menu.priceDineIn) && (
                         <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md w-fit">Multi-Harga Aktif</span>
                       )}
                     </div>
@@ -311,7 +311,7 @@ const MenuPage: React.FC = () => {
                 <input type="number" value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} className="bg-white border border-emerald-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 pl-10 shadow-sm font-bold" required />
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block mb-1 text-xs font-medium text-gray-600">Dine-in (Di Tempat)</label>
                 <input type="number" value={form.priceDineIn} onChange={e => setForm({ ...form, priceDineIn: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
@@ -319,10 +319,6 @@ const MenuPage: React.FC = () => {
               <div>
                 <label className="block mb-1 text-xs font-medium text-gray-600">Takeaway (Bungkus)</label>
                 <input type="number" value={form.priceTakeaway} onChange={e => setForm({ ...form, priceTakeaway: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
-              </div>
-              <div>
-                <label className="block mb-1 text-xs font-medium text-gray-600">Delivery (Online)</label>
-                <input type="number" value={form.priceDelivery} onChange={e => setForm({ ...form, priceDelivery: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
               </div>
             </div>
           </div>

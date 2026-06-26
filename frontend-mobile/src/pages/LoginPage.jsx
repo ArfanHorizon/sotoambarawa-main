@@ -52,11 +52,11 @@ const LoginPage = ({ onLogin }) => {
   return (
     <div className="min-h-screen bg-[#f8f9fa] flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden">
-        <div className="bg-[#16a34a] p-8 text-center text-white">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-white/20 rounded-2xl mb-4">
-            <ShoppingCart size={32} />
+        <div className="bg-[#001D3D] p-8 text-center text-white">
+          <div className="inline-flex items-center justify-center w-24 h-24 bg-white/10 rounded-2xl mb-4 p-2 backdrop-blur-sm">
+            <img src="/logo.png" alt="Logo SBA" className="w-full h-full object-contain" onError={(e) => { e.target.onerror = null; e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='21' r='1'%3E%3C/circle%3E%3Ccircle cx='20' cy='21' r='1'%3E%3C/circle%3E%3Cpath d='M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6'%3E%3C/path%3E%3C/svg%3E" }} />
           </div>
-          <h1 className="text-2xl font-bold">Soto Bening POS</h1>
+          <h1 className="text-2xl font-bold">Soto Bening Ambarawa</h1>
           <p className="opacity-80">Silakan login untuk mulai bertransaksi</p>
         </div>
         
@@ -75,7 +75,7 @@ const LoginPage = ({ onLogin }) => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Masukkan username"
-              className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#16a34a] focus:border-transparent outline-none transition-all"
+              className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all"
               required
             />
           </div>
@@ -87,7 +87,7 @@ const LoginPage = ({ onLogin }) => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#16a34a] focus:border-transparent outline-none transition-all"
+              className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all"
               required
             />
           </div>
@@ -95,7 +95,7 @@ const LoginPage = ({ onLogin }) => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-4 bg-[#16a34a] text-white rounded-2xl font-bold shadow-lg shadow-green-200 hover:bg-[#15803d] active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+            className="w-full py-4 bg-[#001D3D] text-white rounded-2xl font-bold shadow-lg shadow-blue-900/20 hover:bg-black active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70"
           >
             {loading ? (
               <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>

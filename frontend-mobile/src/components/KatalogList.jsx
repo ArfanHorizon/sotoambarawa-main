@@ -17,7 +17,7 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
   const [isSearchOpen, setIsSearchOpen]         = useState(false)
   const [searchQuery, setSearchQuery]           = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState(null)
-  const [sortBy, setSortBy]                     = useState('default')
+  const [sortBy, setSortBy]                     = useState('name_asc')
   const [isSortOpen, setIsSortOpen]             = useState(false)
   const [localCategories, setLocalCategories]   = useState(categories)
 

@@ -49,7 +49,7 @@ export default function TopHeader({ title = 'Soto Bening', onMenuClick, onCartCl
         >
           <Menu size={22} strokeWidth={2.5} />
         </button>
-        <h1 className="font-black text-lg tracking-tight bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent ml-1">
+        <h1 className="font-black text-lg tracking-tight text-[#001D3D] ml-1">
           {title}
         </h1>
       </div>
@@ -89,15 +89,26 @@ export default function TopHeader({ title = 'Soto Bening', onMenuClick, onCartCl
                       <div key={alert.id_stock_alert} className="p-3 hover:bg-gray-50 transition-colors">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-black tracking-wider mb-1 ${
-                              alert.status === 'sent' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'
-                            }`}>
-                              {alert.channel === 'SSE, Telegram, Discord' ? 'PUSH NOTIFICATION' : alert.channel}
-                            </span>
-                            <p className="text-sm font-bold text-gray-800 leading-tight">
-                              {alert.menu?.name || 'Produk'}
-                            </p>
-                            <p className="text-xs text-gray-500 mt-0.5">Sisa stok memicu peringatan: <span className="font-bold text-red-500">{alert.triggeredStock}</span></p>
+                            {(() => {
+                              const isRestock = alert.channel.startsWith('RESTOCK')
+                              const channelLabel = isRestock ? 'RESTOCK' : 'STOK MENIPIS'
+                              const badgeColor = isRestock ? 'bg-teal-100 text-teal-700' : 'bg-rose-100 text-rose-700'
+                              return (
+                                <>
+                                  <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-black tracking-wider mb-1 ${badgeColor}`}>
+                                    {channelLabel}
+                                  </span>
+                                  <p className="text-sm font-bold text-gray-800 leading-tight">
+                                    {alert.menu?.name || 'Produk'}
+                                  </p>
+                                  <p className="text-xs text-gray-500 mt-0.5">
+                                    {isRestock
+                                      ? <>Stok diperbarui menjadi: <span className="font-bold text-teal-600">{alert.triggeredStock}</span></>
+                                      : <>Sisa stok memicu peringatan: <span className="font-bold text-red-500">{alert.triggeredStock}</span></>}
+                                  </p>
+                                </>
+                              )
+                            })()}
                           </div>
                           <span className="text-[10px] text-gray-400 whitespace-nowrap">
                             {new Date(alert.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}

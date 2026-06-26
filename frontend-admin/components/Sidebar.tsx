@@ -55,15 +55,15 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPage, setCurrentPage, isOpen, 
         <div className="h-full flex flex-col">
           {/* Logo Section */}
           <div className="flex items-center gap-4 px-6 pt-8 pb-6">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 ring-4 ring-emerald-500/10">
+            <div className="w-12 h-12 rounded-2xl bg-[#001D3D] flex items-center justify-center text-white shadow-lg shadow-blue-900/20">
               <Store size={26} strokeWidth={2.5} />
             </div>
             <div>
-              <h1 className="text-xl font-black bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent tracking-tight">Soto Bening</h1>
+              <h1 className="text-xl font-black text-[#001D3D] tracking-tight">Soto Bening</h1>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#001D3D]"></span>
                 </span>
                 <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">{userRole}</p>
               </div>

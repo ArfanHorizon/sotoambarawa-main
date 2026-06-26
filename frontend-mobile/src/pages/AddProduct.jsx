@@ -399,7 +399,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
                 {showMultiPrice && (
                   <div className="grid grid-cols-1 gap-4 pt-2 animate-in fade-in duration-300">
-                    {['Dine-In', 'Takeaway', 'Delivery'].map(type => {
+                    {['Dine-In', 'Takeaway'].map(type => {
                       const key = type.toLowerCase().replace('-', '');
                       return (
                         <div key={type} className="bg-white rounded-2xl p-4 flex items-center gap-4 border border-gray-100 shadow-sm">

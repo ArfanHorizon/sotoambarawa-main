@@ -53,15 +53,15 @@ export default function Sidebar({ isOpen, onClose, onNavigate, currentView, onli
 
           {/* User */}
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 ring-4 ring-emerald-500/10 shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#001D3D] flex items-center justify-center text-white shadow-lg shadow-blue-900/20 shrink-0">
               <UserIcon size={26} strokeWidth={2.5} />
             </div>
             <div className="flex flex-col">
               <span className="font-black text-gray-800 text-lg leading-tight truncate max-w-[150px]">{username || 'Kasir'}</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#001D3D]"></span>
                 </span>
                 <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Soto Bening POS</span>
               </div>
@@ -112,13 +112,13 @@ function MenuItem({ icon, label, badge, active, onClick }) {
       onClick={onClick}
       className={`w-full group flex items-center justify-between px-4 py-3.5 mb-1.5 rounded-2xl transition-all duration-300 font-medium ${
         active
-          ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-700 shadow-sm border border-emerald-500/20 mx-2 w-[calc(100%-16px)]'
+          ? 'bg-blue-50/50 text-[#001D3D] shadow-sm border border-blue-100 mx-2 w-[calc(100%-16px)]'
           : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent mx-2 w-[calc(100%-16px)]'
       }`}
     >
       <div className="flex items-center gap-3.5">
         <div className={`p-2 rounded-xl transition-colors ${
-          active ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-100 text-gray-500 group-hover:bg-white group-hover:shadow-sm'
+          active ? 'bg-[#001D3D] text-white shadow-md shadow-blue-900/20' : 'bg-gray-100 text-gray-500 group-hover:bg-white group-hover:shadow-sm'
         }`}>
           {icon}
         </div>
@@ -126,7 +126,7 @@ function MenuItem({ icon, label, badge, active, onClick }) {
           {label}
         </span>
       </div>
-      {badge ? badge : (active && <ChevronRight size={18} className="text-emerald-500" />)}
+      {badge ? badge : (active && <ChevronRight size={18} className="text-[#001D3D]" />)}
     </button>
   )
 }

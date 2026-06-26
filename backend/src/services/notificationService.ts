@@ -299,6 +299,106 @@ ${stock <= 0
     }
   }
 
+  // ─── Khusus alert PENAMBAHAN STOK (RESTOCK) ──────────────────────────────
+  async sendRestockAlert(idMenu: number, name: string, addedAmount: number, newStock: number, notes?: string) {
+    try {
+      const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
+
+      console.log(`[RESTOCK] ${name} ditambahkan: +${addedAmount}. Stok baru: ${newStock}`);
+
+      const now = new Date();
+      const timeStr = now.toLocaleString('id-ID', {
+        weekday: 'long', year: 'numeric', month: 'long',
+        day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+
+      const statusEmoji = '🟢';
+      const statusLabel = 'PENAMBAHAN STOK';
+
+      // 1. Realtime SSE Push ke Frontend (SELALU DIKIRIM)
+      broadcastSseAlert({
+        type: 'RESTOCK',
+        idMenu,
+        name,
+        addedAmount,
+        stock: newStock,
+        statusLabel,
+        statusEmoji,
+        time: now.toISOString()
+      });
+
+      // 2. Telegram Alert
+      if (telegramToken && telegramChatId) {
+        const msg = `🟢 <b>PENAMBAHAN STOK (RESTOCK)</b>
+        
+╔══════════════════════╗
+  🍜 Soto Bening Ambarawa
+╚══════════════════════╝
+
+📦 <b>Produk:</b> <code>${name}</code>
+➕ <b>Jumlah Ditambah:</b> <b>+${addedAmount} item</b>
+📈 <b>Stok Sekarang:</b> <b>${newStock} item</b>
+📝 <b>Keterangan:</b> ${notes || 'Penyesuaian stok manual'}
+
+🕐 <i>${timeStr}</i>
+<i>— Sistem POS Soto Bening Ambarawa</i>`;
+
+        try {
+          const tgRes = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: telegramChatId, text: msg, parse_mode: 'HTML' })
+          });
+          if (tgRes.ok) console.log(`[TELEGRAM ✅ RESTOCK] Alert sukses: ${name}`);
+          else console.error(`[TELEGRAM ❌ RESTOCK]`, await tgRes.text());
+        } catch (e) { console.error('[TELEGRAM FETCH RESTOCK ❌]', e); }
+      }
+
+      // 3. Discord Alert
+      if (discordWebhook) {
+        try {
+          const discordRes = await fetch(discordWebhook, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: '🍜 POS Soto Ambarawa',
+              avatar_url: 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple/img/apple/64/1f35c.png',
+              content: `🟢 **Penambahan Stok ${name}!**`,
+              embeds: [{
+                title: `🟢 ${name} — RESTOCK`,
+                description: `> Stok produk ini baru saja ditambahkan / diperbarui.`,
+                color: 0x2ecc71, // Hijau
+                fields: [
+                  { name: '📦 Produk', value: `\`${name}\``, inline: true },
+                  { name: '➕ Ditambah', value: `**+${addedAmount}**`, inline: true },
+                  { name: '📈 Stok Baru', value: `**${newStock}**`, inline: true },
+                  { name: '📝 Info', value: notes || 'Penyesuaian stok manual', inline: false }
+                ],
+                footer: { text: 'Soto Bening Ambarawa • Sistem POS Otomatis' },
+                timestamp: now.toISOString()
+              }]
+            })
+          });
+          if (discordRes.ok) console.log(`[DISCORD ✅ RESTOCK] Webhook sukses: ${name}`);
+          else console.error(`[DISCORD ❌ RESTOCK]`, await discordRes.text());
+        } catch (e) { console.error('[DISCORD FETCH RESTOCK ❌]', e); }
+      }
+
+      // 4. Catat ke database
+      await prisma.stockAlert.create({
+        data: {
+          id_menu: idMenu > 0 ? idMenu : 1,
+          triggeredStock: newStock,
+          channel: 'RESTOCK: SSE, Telegram, Discord',
+          status: 'sent'
+        }
+      });
+
+    } catch (error) {
+      console.error('❌ RestockAlert Error:', error);
+    }
+  }
+
   // ─── Notifikasi Pesanan Online Baru ─────────────────────────────────────────
   async sendNewOnlineOrderAlert(orderNo: string, customerName: string, totalAmount: number, items: any[]) {
     try {
