@@ -497,25 +497,35 @@ app.post('/api/transactions', async (req, res) => {
       return updatedTrans;
     });
 
-    // ✅ Transaksi database SELESAI — sekarang kirim notifikasi di luar transaksi
-    // Ini mencegah error "Transaction already closed" akibat HTTP request lambat
-    for (const item of items) {
-      const menu = await prisma.menu.findFirst({
-        where: { name: item.name || item.menuName }
-      });
-      if (menu && menu.trackStock) {
-        const latestMenu = await prisma.menu.findUnique({ where: { id_menu: menu.id_menu } });
-        const stock = latestMenu?.stock ?? 0;
-        if (stock <= 5) {
-          notificationService.sendLowStockAlert(menu.id_menu, menu.name, stock);
-        }
-        if (stock <= 0) {
-          notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, stock);
-        }
-      }
-    }
-
+    // Segera merespons ke frontend agar loading tidak lama (SANGAT PENTING)
     res.json(transaction);
+
+    // ✅ Jalankan cek stok dan notifikasi di BACKGROUND (Fire and Forget)
+    // Ini memastikan response sudah sampai ke kasir sebelum notifikasi Telegram diproses
+    (async () => {
+      try {
+        for (const item of items) {
+          const menu = await prisma.menu.findFirst({
+            where: { name: item.name || item.menuName }
+          });
+          if (menu && menu.trackStock) {
+            const latestMenu = await prisma.menu.findUnique({ where: { id_menu: menu.id_menu } });
+            const stock = latestMenu?.stock ?? 0;
+            
+            // Note: Tidak menggunakan await agar tidak saling menunggu
+            if (stock <= 5) {
+              notificationService.sendLowStockAlert(menu.id_menu, menu.name, stock).catch(e => console.error(e));
+            }
+            if (stock <= 0) {
+              notificationService.sendOutOfStockAlert(menu.id_menu, menu.name, stock).catch(e => console.error(e));
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Background Notification Error:", err);
+      }
+    })();
+
   } catch (error: any) {
     console.error("Transaction Error:", error);
     res.status(500).json({ error: error.message || 'Failed to create transaction' });

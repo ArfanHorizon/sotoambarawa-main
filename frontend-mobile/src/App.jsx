@@ -249,31 +249,18 @@ function App() {
 
       console.log('[PAY] Sending payload:', JSON.stringify(payload))
 
-      // Retry up to 2 times for network failures
-      let res = null
-      let lastErr = null
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const controller = new AbortController()
-          const timeout = setTimeout(() => controller.abort(), 15000)
-          res = await fetchWithAuth('/api/transactions', {
-            method: 'POST',
-            body: JSON.stringify(payload),
-            signal: controller.signal
-          })
-          clearTimeout(timeout)
-          console.log(`[PAY] Attempt ${attempt} status: ${res.status}`)
-          break // success - exit retry loop
-        } catch (fetchErr) {
-          lastErr = fetchErr
-          console.warn(`[PAY] Attempt ${attempt} failed:`, fetchErr.message)
-          if (attempt < 2) await new Promise(r => setTimeout(r, 1000))
-        }
-      }
-
-      if (!res) {
-        throw lastErr || new Error('Semua percobaan gagal')
-      }
+      // Single request with 30s timeout (No automatic retry to prevent double charging)
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 30000)
+      
+      const res = await fetchWithAuth('/api/transactions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      })
+      clearTimeout(timeout)
+      
+      console.log(`[PAY] Server status: ${res.status}`)
 
       if (res.ok) {
         const saved = await res.json()
