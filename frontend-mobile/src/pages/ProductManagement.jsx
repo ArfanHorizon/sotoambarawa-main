@@ -117,30 +117,43 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
                <p className="text-sm font-black uppercase tracking-widest">Tidak ada produk</p>
             </div>
           ) : (
-            filteredMenus.map(menu => (
-              <div key={menu.id_menu} className="bg-white rounded-[2rem] border border-gray-100 p-5 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow">
-                <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
-                  <Package size={24} className="text-gray-300" />
-                </div>
+            filteredMenus.map(menu => {
+              let vars = menu.variants;
+              if (typeof vars === 'string') {
+                try { vars = JSON.parse(vars); } catch { vars = []; }
+              }
+              const hasVars = Boolean(menu.hasVariants || (Array.isArray(vars) && vars.length > 0)) && Array.isArray(vars) && vars.length > 0;
 
-                <div className="flex-1 min-w-0">
-                  <p className="font-black text-sm text-gray-900 truncate">{menu.name}</p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-[10px] font-black text-blue-500 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded-full">
-                      {menu.categoryName || 'UMUM'}
-                    </span>
-                    {menu.trackStock && (
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                        menu.stock <= 0 ? 'bg-rose-50 text-rose-600' :
-                        menu.stock <= 5 ? 'bg-amber-50 text-amber-600' :
-                        'bg-emerald-50 text-emerald-600'
-                      }`}>
-                        STOK: {menu.stock}
-                      </span>
-                    )}
+              return (
+                <div key={menu.id_menu} className="bg-white rounded-[2rem] border border-gray-100 p-5 flex items-center gap-4 shadow-sm hover:shadow-md transition-shadow">
+                  <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
+                    <Package size={24} className="text-gray-300" />
                   </div>
-                  <p className="text-base font-black text-[#001D3D] mt-2">Rp{menu.price.toLocaleString('id-ID')}</p>
-                </div>
+
+                  <div className="flex-1 min-w-0">
+                    <p className="font-black text-sm text-gray-900 truncate">{menu.name}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="text-[10px] font-black text-blue-500 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded-full">
+                        {menu.categoryName || 'UMUM'}
+                      </span>
+                      {hasVars ? (
+                        <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          {vars.length} VARIAN
+                        </span>
+                      ) : (
+                        menu.trackStock && (
+                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                            menu.stock <= 0 ? 'bg-rose-50 text-rose-600' :
+                            menu.stock <= 5 ? 'bg-amber-50 text-amber-600' :
+                            'bg-emerald-50 text-emerald-600'
+                          }`}>
+                            STOK: {menu.stock}
+                          </span>
+                        )
+                      )}
+                    </div>
+                    <p className="text-base font-black text-[#001D3D] mt-2">Rp{menu.price.toLocaleString('id-ID')}</p>
+                  </div>
 
                 <div className="flex flex-col gap-1.5 shrink-0">
                   <button onClick={() => onEditProduct(menu)} className="p-3 bg-gray-50 text-gray-400 hover:text-[#001D3D] hover:bg-blue-50 rounded-xl transition-all">
@@ -151,7 +164,8 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
                   </button>
                 </div>
               </div>
-            ))
+            );
+          })
           )}
         </div>
       </div>

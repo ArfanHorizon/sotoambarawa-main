@@ -134,12 +134,8 @@ function App() {
       
       if (menuRes.ok) {
         const freshMenus = await menuRes.json();
-        const freshStr = JSON.stringify(freshMenus);
-        // 3. Jika data server berbeda dengan cache, perbarui layar dan cache
-        if (cachedMenus !== freshStr) {
-          setMenus(freshMenus);
-          localStorage.setItem('menusCache', freshStr);
-        }
+        setMenus(freshMenus);
+        localStorage.setItem('menusCache', JSON.stringify(freshMenus));
       }
       if (catRes.ok) {
         const freshCat = await catRes.json();
@@ -172,42 +168,71 @@ function App() {
   }
 
   // ─── Cart Actions
-  const handleAddToCart = (menu) => {
-    const menuId = menu.id_menu || menu.id
-    const existing = cartItems.find(i => (i.id_menu || i.id) === menuId)
+  const handleAddToCart = (menu, selectedVariant = null, variantOrderType = null) => {
+    const isVariant = !!selectedVariant;
+    const cartItemId = isVariant 
+      ? `${menu.id_menu}_${selectedVariant.id || selectedVariant.name}`
+      : (menu.id_menu || menu.id);
+
+    const existing = cartItems.find(i => (i.cartItemId || i.id_menu || i.id) === cartItemId);
+
+    const stockToCheck = isVariant && selectedVariant.stock !== null && selectedVariant.stock !== undefined && selectedVariant.stock !== ''
+      ? Number(selectedVariant.stock)
+      : menu.stock;
 
     if (menu.trackStock) {
-      if (menu.stock <= 0) {
+      if (stockToCheck <= 0) {
         setStockAlertModal({
           title: 'Stok Habis / Minus',
-          message: `Menu "${menu.name}" sudah habis atau bernilai minus dari awal.`,
-          items: [{ name: menu.name, stock: menu.stock }]
+          message: `Menu "${menu.name}${isVariant ? ` (${selectedVariant.name})` : ''}" sudah habis atau bernilai minus.`,
+          items: [{ name: `${menu.name}${isVariant ? ` (${selectedVariant.name})` : ''}`, stock: stockToCheck }]
         });
       } else {
         const limit = menu.minStock > 0 ? menu.minStock : 5;
-        if (menu.stock <= limit) {
+        if (stockToCheck <= limit) {
           setStockAlertModal({
             title: 'Stok Menipis',
-            message: `Menu "${menu.name}" memiliki stok yang tinggal sedikit.`,
-            items: [{ name: menu.name, stock: menu.stock }]
+            message: `Menu "${menu.name}${isVariant ? ` (${selectedVariant.name})` : ''}" memiliki stok yang tinggal sedikit.`,
+            items: [{ name: `${menu.name}${isVariant ? ` (${selectedVariant.name})` : ''}`, stock: stockToCheck }]
           });
         }
       }
     }
 
+    let itemPrice = menu.price;
+    let itemPriceDineIn = menu.priceDineIn;
+    let itemPriceTakeaway = menu.priceTakeaway;
+
+    if (isVariant) {
+      itemPrice = selectedVariant.price || selectedVariant.priceDineIn || menu.price;
+      itemPriceDineIn = selectedVariant.priceDineIn || selectedVariant.price || menu.priceDineIn;
+      itemPriceTakeaway = selectedVariant.priceTakeaway || selectedVariant.price || menu.priceTakeaway;
+    }
+
     if (existing) {
       setCartItems(cartItems.map(i =>
-        (i.id_menu || i.id) === menuId ? { ...i, quantity: i.quantity + 1 } : i
-      ))
+        (i.cartItemId || i.id_menu || i.id) === cartItemId ? { ...i, quantity: i.quantity + 1 } : i
+      ));
     } else {
       setCartItems([...cartItems, {
         ...menu,
+        cartItemId,
+        id_menu: menu.id_menu,
+        name: isVariant ? `${menu.name} (${selectedVariant.name})` : menu.name,
+        baseName: menu.name,
+        variantName: isVariant ? selectedVariant.name : null,
+        variantId: isVariant ? selectedVariant.id : null,
         quantity: 1,
-        priceDefault: menu.price,
-        priceTakeaway: menu.priceTakeaway || null,
-        priceDelivery: menu.priceDelivery || null,
-        priceDineIn: menu.priceDineIn || null,
-      }])
+        price: itemPrice,
+        priceDefault: itemPrice,
+        priceTakeaway: itemPriceTakeaway || null,
+        priceDelivery: null,
+        priceDineIn: itemPriceDineIn || null,
+      }]);
+    }
+
+    if (variantOrderType) {
+      setOrderType(variantOrderType === 'takeaway' ? 'Bawa pulang' : 'Makan di tempat');
     }
   }
 
@@ -360,7 +385,12 @@ function App() {
         return (
           <AddProduct
             initialData={editingProduct}
-            onBack={() => setCurrentView('main')}
+            onBack={() => {
+              setEditingProduct(null);
+              localStorage.removeItem('menusCache');
+              fetchData();
+              setCurrentView('main');
+            }}
             categories={categories}
             onRefreshCategories={fetchData}
             hideHeader={true}

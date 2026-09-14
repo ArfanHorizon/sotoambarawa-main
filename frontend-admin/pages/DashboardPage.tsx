@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { fetchWithAuth } from '../api';
 import Card from '../components/Card';
 import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import { Receipt, TrendingUp, Wallet, ArrowUpRight, ArrowDownRight, Package, Calendar } from 'lucide-react';
+import { Receipt, TrendingUp, Wallet, ArrowUpRight, ArrowDownRight, Package, Calendar, RotateCcw } from 'lucide-react';
 
 const DashboardPage: React.FC = () => {
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -47,23 +47,33 @@ const DashboardPage: React.FC = () => {
     return { filteredTransactions: ft, filteredExpenses: fe };
   }, [transactions, expenses, period]);
 
-  const totalTransactions = filteredTransactions.length;
-  const grossSales = filteredTransactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
+  // Hanya hitung transaksi yang valid / sukses (bukan refund atau dibatalkan)
+  const validTransactions = useMemo(() => {
+    return filteredTransactions.filter(t => t.status !== 'refund' && t.status !== 'cancelled');
+  }, [filteredTransactions]);
+
+  const refundTransactions = useMemo(() => {
+    return filteredTransactions.filter(t => t.status === 'refund');
+  }, [filteredTransactions]);
+
+  const totalTransactions = validTransactions.length;
+  const grossSales = validTransactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
+  const totalRefundAmount = refundTransactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
   const totalExpenses = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
   const netProfit = grossSales - totalExpenses;
 
-  // Chart data
+  // Chart data - hanya menghitung transaksi valid yang menghasilkan pendapatan
   const chartData = useMemo(() => {
     if (period === 'today') {
       const hours = Array.from({ length: 24 }, (_, i) => ({ name: `${String(i).padStart(2, '0')}:00`, total: 0 }));
-      filteredTransactions.forEach(t => {
+      validTransactions.forEach(t => {
         const h = new Date(t.createdAt).getHours();
         hours[h].total += t.totalAmount || 0;
       });
       return hours;
     } else if (period === 'week') {
       const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => ({ name: d, total: 0 }));
-      filteredTransactions.forEach(t => {
+      validTransactions.forEach(t => {
         let d = new Date(t.createdAt).getDay(); // 0=Sun
         d = d === 0 ? 6 : d - 1; // Mon=0
         days[d].total += t.totalAmount || 0;
@@ -72,18 +82,18 @@ const DashboardPage: React.FC = () => {
     } else {
       const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const m = Array.from({ length: daysInMonth }, (_, i) => ({ name: `${i + 1}`, total: 0 }));
-      filteredTransactions.forEach(t => {
+      validTransactions.forEach(t => {
         const day = new Date(t.createdAt).getDate() - 1;
         if (m[day]) m[day].total += t.totalAmount || 0;
       });
       return m;
     }
-  }, [filteredTransactions, period]);
+  }, [validTransactions, period]);
 
-  // Top products
+  // Top products - hanya produk dari transaksi valid (bukan yang di-refund)
   const topProducts = useMemo(() => {
     const map: Record<string, { qty: number; revenue: number }> = {};
-    filteredTransactions.forEach(t => {
+    validTransactions.forEach(t => {
       (t.items || []).forEach((item: any) => {
         const name = item.menuName || item.name || 'Unknown';
         if (!map[name]) map[name] = { qty: 0, revenue: 0 };
@@ -95,7 +105,7 @@ const DashboardPage: React.FC = () => {
       .sort(([, a], [, b]) => b.revenue - a.revenue)
       .slice(0, 5)
       .map(([name, data]) => ({ name, ...data }));
-  }, [filteredTransactions]);
+  }, [validTransactions]);
 
   if (loading) {
     return (
@@ -137,22 +147,35 @@ const DashboardPage: React.FC = () => {
 
       {/* Summary Cards */}
       <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-        <Card title="Total Transaksi" icon={<Receipt size={20} />} tooltip="Jumlah pesanan yang berhasil dibayar">
+        <Card title="Total Transaksi" icon={<Receipt size={20} />} tooltip="Jumlah pesanan yang berhasil dibayar (tidak termasuk refund)">
           <div className="flex items-end gap-3">
             <p className="text-4xl font-black text-gray-800 tracking-tight">{totalTransactions}</p>
-            <span className="text-sm font-medium text-emerald-500 mb-1 flex items-center bg-emerald-50 px-2 py-0.5 rounded-lg"><TrendingUp size={14} className="mr-1"/> +0%</span>
+            {refundTransactions.length > 0 ? (
+              <span className="text-xs font-bold text-rose-600 mb-1 flex items-center bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100" title="Transaksi yang di-refund">
+                <RotateCcw size={12} className="mr-1"/> {refundTransactions.length} Refund
+              </span>
+            ) : (
+              <span className="text-sm font-medium text-emerald-500 mb-1 flex items-center bg-emerald-50 px-2 py-0.5 rounded-lg"><TrendingUp size={14} className="mr-1"/> +0%</span>
+            )}
           </div>
         </Card>
         
-        <Card title="Penjualan Kotor" icon={<TrendingUp size={20} />} tooltip="Total pendapatan sebelum dikurangi pengeluaran">
-          <p className="text-3xl font-black text-gray-800 tracking-tight mt-1">Rp {grossSales.toLocaleString('id-ID')}</p>
+        <Card title="Penjualan Kotor" icon={<TrendingUp size={20} />} tooltip="Total pendapatan sebelum dikurangi pengeluaran (tanpa refund)">
+          <div>
+            <p className="text-3xl font-black text-gray-800 tracking-tight mt-1">Rp {grossSales.toLocaleString('id-ID')}</p>
+            {totalRefundAmount > 0 && (
+              <p className="text-[11px] font-semibold text-rose-500 mt-1">
+                (Rp {totalRefundAmount.toLocaleString('id-ID')} telah di-refund)
+              </p>
+            )}
+          </div>
         </Card>
         
         <Card title="Pengeluaran" icon={<Wallet size={20} />} tooltip="Total biaya operasional yang tercatat">
           <p className="text-3xl font-black text-gray-800 tracking-tight mt-1">Rp {totalExpenses.toLocaleString('id-ID')}</p>
         </Card>
         
-        <Card title="Laba Bersih" icon={<Wallet size={20} />} tooltip="Penjualan Kotor dikurangi Pengeluaran">
+        <Card title="Laba Bersih" icon={<Wallet size={20} />} tooltip="Penjualan Kotor (tanpa refund) dikurangi Pengeluaran">
           <div className="flex items-center gap-3 mt-1">
             <p className={`text-3xl font-black tracking-tight ${netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
               Rp {netProfit.toLocaleString('id-ID')}

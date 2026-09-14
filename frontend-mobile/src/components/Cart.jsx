@@ -51,7 +51,7 @@ export default function Cart({
     setCartItems(current =>
       current
         .map(item => {
-          const itemId = item.id_menu || item.id
+          const itemId = item.cartItemId || item.id_menu || item.id
           if (itemId === id) {
             const newQ = item.quantity + delta
             return { ...item, quantity: Math.max(0, newQ) }
@@ -65,7 +65,7 @@ export default function Cart({
   const onUpdateNotes = (id, notes) => {
     setCartItems(current =>
       current.map(item => {
-        const itemId = item.id_menu || item.id
+        const itemId = item.cartItemId || item.id_menu || item.id
         if (itemId === id) {
           return { ...item, notes }
         }
@@ -192,7 +192,7 @@ export default function Cart({
               </div>
             ) : (
               cartItems.map(item => {
-                const itemId = item.id_menu || item.id
+                const itemId = item.cartItemId || item.id_menu || item.id
                 const activePrice = getItemPrice(item)
                 const defaultPrice = item.priceDefault || item.price
                 const priceChanged = hasPriceVariant(item)
@@ -202,6 +202,11 @@ export default function Cart({
                     <div className="flex justify-between items-start mb-4">
                       <div className="min-w-0 pr-2">
                         <span className="font-bold text-base text-gray-800 leading-tight block truncate">{item.name}</span>
+                        {item.variantName && (
+                          <span className="inline-block mt-1 text-[10px] bg-blue-50 text-[#001D3D] font-black px-2 py-0.5 rounded-full border border-blue-100 uppercase tracking-wider">
+                            Varian: {item.variantName}
+                          </span>
+                        )}
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-xs text-gray-400 font-medium">@Rp{activePrice.toLocaleString('id-ID')}</span>
                           {item.isManual && <span className="text-[10px] bg-amber-50 text-amber-600 font-black px-1.5 py-0.5 rounded-md">MANUAL</span>}

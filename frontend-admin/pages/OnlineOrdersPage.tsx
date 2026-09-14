@@ -110,7 +110,7 @@ const OnlineOrdersPage: React.FC = () => {
         ) : (
           filteredOrders.map(order => (
             <div key={order.id_transaction} className="bg-white rounded-3xl shadow-sm border border-emerald-100 overflow-hidden flex flex-col">
-              <div className="bg-gradient-to-br from-emerald-50 to-teal-50 p-5 border-b border-emerald-100/50">
+              <div className="bg-emerald-50 p-5 border-b border-emerald-100/50">
                 <div className="flex justify-between items-start mb-2">
                   <div>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase bg-white text-emerald-600 shadow-sm">

@@ -25,21 +25,21 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPage, setCurrentPage, isOpen, 
     return (
       <button
         onClick={() => handleNavigation(page)}
-        className={`w-full group flex items-center justify-between px-4 py-3.5 mb-1.5 rounded-2xl transition-all duration-300 font-medium ${
+        className={`w-full group flex items-center justify-between px-4 py-3.5 mb-1.5 rounded-2xl transition-all duration-200 font-medium ${
           isActive
-            ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/10 text-emerald-700 shadow-sm border border-emerald-500/20'
+            ? 'bg-emerald-50 text-emerald-600 shadow-sm border border-emerald-100/80'
             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent'
         }`}
       >
         <div className="flex items-center gap-3.5">
           <div className={`p-2 rounded-xl transition-colors ${
-            isActive ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-md shadow-emerald-500/30' : 'bg-gray-100 text-gray-500 group-hover:bg-white group-hover:shadow-sm'
+            isActive ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20' : 'bg-gray-100 text-gray-500 group-hover:bg-white group-hover:shadow-sm'
           }`}>
             {icon}
           </div>
           <span className={`tracking-wide text-[15px] ${isActive ? 'font-bold' : ''}`}>{label}</span>
         </div>
-        {isActive && <ChevronRight size={18} className="text-emerald-500" />}
+        {isActive && <ChevronRight size={18} className="text-emerald-600" />}
       </button>
     );
   };
@@ -93,10 +93,10 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPage, setCurrentPage, isOpen, 
           </nav>
 
           {/* Footer */}
-          <div className="p-6 bg-gradient-to-b from-transparent to-gray-50/80">
-            <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-4 border border-emerald-100/50">
-              <p className="text-xs font-medium text-emerald-800/70 mb-1">POS Admin Dashboard</p>
-              <p className="text-[10px] text-emerald-600/60 font-semibold">Version 2.0 • Pro Edition</p>
+          <div className="p-6">
+            <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100/60">
+              <p className="text-xs font-semibold text-emerald-800/80 mb-1">POS Admin Dashboard</p>
+              <p className="text-[10px] text-emerald-600/70 font-medium">Version 2.0 • Pro Edition</p>
             </div>
           </div>
         </div>

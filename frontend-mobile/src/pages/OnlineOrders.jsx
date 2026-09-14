@@ -2,10 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { ChevronLeft, CheckCircle, CheckCircle2, XCircle, User, RefreshCw, Package, Printer, Share2, PlusCircle, CreditCard, Wallet, QrCode, UtensilsCrossed, ShoppingBag, Delete } from 'lucide-react'
 import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptModal'
 import { createPortal } from 'react-dom'
-import { fetchWithAuth } from '../utils/api'
-
-const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
-const API = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
+import { fetchWithAuth, API } from '../utils/api'
 
 // ─── Payment logos (same as PaymentMethod.jsx) ───
 function LogoQRIS(){return<div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl"><QrCode size={22} className="text-white"/></div>}

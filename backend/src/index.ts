@@ -292,10 +292,15 @@ app.post('/api/menus', authenticateToken, async (req: any, res: any) => {
   const {
     name, id_category, categoryName,
     price, priceTakeaway, priceDelivery, priceDineIn,
-    trackStock, stock, minStock, image, description
+    trackStock, stock, minStock, image, description,
+    hasVariants, variants
   } = req.body;
 
   try {
+    const formattedVariants = variants && Array.isArray(variants)
+      ? variants
+      : (hasVariants && typeof variants === 'string' ? JSON.parse(variants) : null);
+
     const newMenu = await prisma.menu.create({
       data: {
         name: name || 'Menu Baru',
@@ -309,7 +314,9 @@ app.post('/api/menus', authenticateToken, async (req: any, res: any) => {
         stock: Math.round(safeNum(stock)),
         minStock: Math.round(safeNum(minStock)),
         image,
-        description
+        description,
+        hasVariants: Boolean(hasVariants),
+        variants: formattedVariants
       }
     });
 
@@ -346,7 +353,8 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
     name, id_category, categoryName,
     price, priceTakeaway, priceDelivery, priceDineIn,
     trackStock, stock, minStock, image, description,
-    adjustmentType, adjustmentAmount, adjustmentNotes
+    adjustmentType, adjustmentAmount, adjustmentNotes,
+    hasVariants, variants
   } = req.body;
 
   try {
@@ -355,6 +363,10 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
 
     const currentMenu = await prisma.menu.findUnique({ where: { id_menu: idMenuInt } });
     if (!currentMenu) return res.status(404).json({ error: 'Menu not found' });
+
+    const formattedVariants = variants !== undefined
+      ? (Array.isArray(variants) ? variants : (typeof variants === 'string' ? JSON.parse(variants) : null))
+      : (currentMenu as any).variants;
 
     const updatedMenu = await prisma.menu.update({
       where: { id_menu: idMenuInt },
@@ -370,7 +382,9 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
         stock: Math.round(safeNum(stock)),
         minStock: Math.round(safeNum(minStock)),
         image,
-        description
+        description,
+        hasVariants: Boolean(hasVariants),
+        variants: formattedVariants
       }
     });
 
@@ -487,9 +501,15 @@ app.post('/api/transactions', async (req, res) => {
       // JANGAN panggil notifikasi di sini — notifikasi (HTTP ke Telegram/Discord)
       // dapat menyebabkan transaksi timeout ("Transaction already closed")
       for (const item of items) {
-        const menu = await tx.menu.findFirst({
-          where: { name: item.name || item.menuName }
-        });
+        let menu = null;
+        if (item.id_menu) {
+          menu = await tx.menu.findUnique({ where: { id_menu: parseInt(item.id_menu) } });
+        }
+        if (!menu) {
+          menu = await tx.menu.findFirst({
+            where: { name: item.name || item.menuName }
+          });
+        }
 
         if (menu && menu.trackStock) {
           const qty = Math.round(safeNum(item.quantity));
@@ -573,34 +593,68 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
 
       // 2. Return stock
       for (const item of transaction.items) {
-        const menu = await tx.menu.findFirst({
-          where: { name: item.menuName }
-        });
-
-        if (menu && menu.trackStock) {
-          const updatedMenu = await tx.menu.update({
-            where: { id_menu: menu.id_menu },
-            data: { stock: { increment: item.quantity } }
+        let menu = null;
+        if (item.id_menu) {
+          menu = await tx.menu.findUnique({ where: { id_menu: item.id_menu } });
+        }
+        if (!menu) {
+          menu = await tx.menu.findFirst({
+            where: { name: item.menuName }
           });
-          const newStock = updatedMenu.stock;
+        }
+        if (!menu && item.menuName.includes('(')) {
+          const baseName = item.menuName.split('(')[0].trim();
+          menu = await tx.menu.findFirst({
+            where: { name: baseName }
+          });
+        }
 
-          await tx.stockLog.create({
-            data: {
+        if (menu) {
+          if (menu.trackStock) {
+            const updatedMenu = await tx.menu.update({
+              where: { id_menu: menu.id_menu },
+              data: { stock: { increment: item.quantity } }
+            });
+            const newStock = updatedMenu.stock;
+
+            await tx.stockLog.create({
+              data: {
+                id_menu: menu.id_menu,
+                type: 'Penambahan',
+                amount: item.quantity,
+                resultStock: newStock,
+                notes: `Refund #${transaction.orderNo}`
+              }
+            });
+
+            // Collect restock alert to be sent post-transaction
+            alertsToSend.push({
               id_menu: menu.id_menu,
-              type: 'Penambahan',
-              amount: item.quantity,
-              resultStock: newStock,
-              notes: `Refund #${transaction.orderNo}`
-            }
-          });
+              name: menu.name,
+              addedAmount: item.quantity,
+              newStock
+            });
+          }
 
-          // Collect restock alert to be sent post-transaction
-          alertsToSend.push({
-            id_menu: menu.id_menu,
-            name: menu.name,
-            addedAmount: item.quantity,
-            newStock
-          });
+          // Return variant stock if menu has variants
+          if (menu.hasVariants && menu.variants && Array.isArray(menu.variants)) {
+            let variantName: string | null = null;
+            if (item.menuName.includes('(')) {
+              variantName = item.menuName.split('(')[1].replace(')', '').trim();
+            }
+            if (variantName) {
+              const updatedVariants = (menu.variants as any[]).map((v: any) => {
+                if (v.name === variantName && v.stock !== null && v.stock !== undefined && v.stock !== '') {
+                  return { ...v, stock: Number(v.stock) + item.quantity };
+                }
+                return v;
+              });
+              await tx.menu.update({
+                where: { id_menu: menu.id_menu },
+                data: { variants: updatedVariants }
+              });
+            }
+          }
         }
       }
     });
@@ -621,7 +675,11 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
 
 // REPORTS ENDPOINT
 app.get('/api/reports/sales', authenticateToken, isAdmin, async (req, res) => {
-  const transactions = await prisma.transaction.findMany();
+  const transactions = await prisma.transaction.findMany({
+    where: {
+      status: { notIn: ['refund', 'cancelled'] }
+    }
+  });
   const totalSales = transactions.reduce((sum, t) => sum + t.totalAmount, 0);
   res.json({ totalTransactions: transactions.length, totalSales });
 });
@@ -789,7 +847,13 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
     // If completing, reduce stock
     if (status === 'completed') {
       for (const item of updated.items) {
-        const menu = await prisma.menu.findFirst({ where: { name: item.menuName } });
+        let menu = null;
+        if (item.id_menu) {
+          menu = await prisma.menu.findUnique({ where: { id_menu: item.id_menu } });
+        }
+        if (!menu) {
+          menu = await prisma.menu.findFirst({ where: { name: item.menuName } });
+        }
         if (menu && menu.trackStock) {
           const updatedMenu = await prisma.menu.update({ where: { id_menu: menu.id_menu }, data: { stock: { decrement: item.quantity } } });
           const newStock = updatedMenu.stock;

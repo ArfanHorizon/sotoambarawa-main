@@ -12,8 +12,8 @@ interface CardProps {
 const Card: React.FC<CardProps> = ({ title, tooltip, children, className = '', icon }) => {
   return (
     <div className={`bg-white rounded-3xl p-6 border border-gray-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.04)] transition-all duration-300 flex flex-col relative overflow-hidden ${className}`}>
-      {/* Decorative gradient blob */}
-      <div className="absolute -right-8 -top-8 w-24 h-24 bg-gradient-to-br from-emerald-50 to-teal-50 rounded-full blur-2xl opacity-50 pointer-events-none"></div>
+      {/* Decorative subtle blob */}
+      <div className="absolute -right-8 -top-8 w-24 h-24 bg-emerald-50/60 rounded-full blur-2xl opacity-50 pointer-events-none"></div>
       
       <div className="flex items-center gap-2 mb-3 z-10">
         {icon && <div className="text-emerald-500 bg-emerald-50 p-1.5 rounded-lg">{icon}</div>}

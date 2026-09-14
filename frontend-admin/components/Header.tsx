@@ -51,7 +51,7 @@ const Header: React.FC<HeaderProps> = ({ toggleSidebar, pageTitle, onLogout, use
               onClick={() => setDropdownOpen(prev => !prev)} 
               className="flex items-center gap-3 p-1.5 pr-3 rounded-full hover:bg-white border border-transparent hover:border-gray-100 hover:shadow-sm transition-all group"
             >
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-100 to-teal-100 flex items-center justify-center border-2 border-white shadow-inner">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center border-2 border-white shadow-inner">
                 <UserCircle2 size={24} className="text-emerald-600" />
               </div>
               <div className="hidden sm:block text-left mr-1">

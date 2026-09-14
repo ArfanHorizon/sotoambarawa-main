@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { API_URL } from '../constants';
+import { fetchWithAuth } from '../api';
 import Button from '../components/Button';
 import Modal from '../components/Modal';
 import { Search, Plus, Edit2, Trash2, Package, Tag, AlertCircle, CheckCircle2, XCircle, Image as ImageIcon } from 'lucide-react';
@@ -16,6 +17,8 @@ interface Menu {
   trackStock: boolean;
   image?: string | null;
   description?: string | null;
+  hasVariants?: boolean;
+  variants?: any[] | null;
 }
 
 const MenuPage: React.FC = () => {
@@ -28,7 +31,8 @@ const MenuPage: React.FC = () => {
   const [editingMenu, setEditingMenu] = useState<Menu | null>(null);
   const [form, setForm] = useState({
     name: '', categoryName: 'Lainnya', price: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
-    trackStock: false, stock: 0, description: '', image: ''
+    trackStock: false, stock: 0, description: '', image: '',
+    hasVariants: false, variants: [] as any[]
   });
 
   const fetchData = async () => {
@@ -46,26 +50,21 @@ const MenuPage: React.FC = () => {
     try {
       // 2. Ambil data asli dari server
       const [mRes, cRes] = await Promise.all([
-        fetch(`${API_URL}/api/menus`),
-        fetch(`${API_URL}/api/categories`)
+        fetchWithAuth('/api/menus'),
+        fetchWithAuth('/api/categories')
       ]);
       
       if (mRes.ok) {
         const freshMenus = await mRes.json();
         const freshStr = JSON.stringify(freshMenus);
-        // 3. Update UI dan cache jika data server beda dengan cache
-        if (cachedMenus !== freshStr) {
-          setMenus(freshMenus);
-          localStorage.setItem('adminMenusCache', freshStr);
-        }
+        setMenus(freshMenus);
+        localStorage.setItem('adminMenusCache', freshStr);
       }
       if (cRes.ok) {
         const freshCat = await cRes.json();
         const freshStr = JSON.stringify(freshCat);
-        if (cachedCategories !== freshStr) {
-          setCategories(freshCat);
-          localStorage.setItem('adminCategoriesCache', freshStr);
-        }
+        setCategories(freshCat);
+        localStorage.setItem('adminCategoriesCache', freshStr);
       }
     } catch (err) {
       console.error('Fetch error', err);
@@ -83,6 +82,18 @@ const MenuPage: React.FC = () => {
   const handleOpenModal = (menu: Menu | null = null) => {
     setEditingMenu(menu);
     if (menu) {
+      let parsedVariants: any[] = [];
+      const rawVars = menu.variants;
+      if (Array.isArray(rawVars)) {
+        parsedVariants = rawVars;
+      } else if (typeof rawVars === 'string') {
+        try {
+          parsedVariants = JSON.parse(rawVars);
+        } catch {
+          parsedVariants = [];
+        }
+      }
+
       setForm({
         name: menu.name,
         categoryName: menu.categoryName || 'Lainnya',
@@ -93,36 +104,57 @@ const MenuPage: React.FC = () => {
         trackStock: menu.trackStock,
         stock: menu.stock,
         description: menu.description || '',
-        image: menu.image || ''
+        image: menu.image || '',
+        hasVariants: Boolean(menu.hasVariants || parsedVariants.length > 0),
+        variants: parsedVariants
       });
     } else {
-      setForm({ name: '', categoryName: 'Lainnya', price: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '', trackStock: false, stock: 0, description: '', image: '' });
+      setForm({
+        name: '', categoryName: 'Lainnya', price: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
+        trackStock: false, stock: 0, description: '', image: '',
+        hasVariants: false, variants: []
+      });
     }
     setIsModalOpen(true);
   };
 
   const handleSave = async () => {
+    const formattedVariants = form.hasVariants ? form.variants.map(v => ({
+      id: v.id || `var_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      name: v.name?.trim() || '',
+      price: Number(v.price || v.priceDineIn || 0),
+      priceDineIn: Number(v.priceDineIn || v.price || 0),
+      priceTakeaway: Number(v.priceTakeaway || v.price || 0),
+      stock: v.stock !== null && v.stock !== undefined && v.stock !== '' ? Number(v.stock) : null
+    })) : null;
+
+    const primaryPrice = form.hasVariants && formattedVariants && formattedVariants.length > 0
+      ? formattedVariants[0].price
+      : Number(form.price);
+
     const payload = {
       name: form.name,
       categoryName: form.categoryName,
-      price: Number(form.price),
+      price: primaryPrice,
       priceTakeaway: form.priceTakeaway ? Number(form.priceTakeaway) : null,
       priceDelivery: form.priceDelivery ? Number(form.priceDelivery) : null,
       priceDineIn: form.priceDineIn ? Number(form.priceDineIn) : null,
       trackStock: form.trackStock,
       stock: Number(form.stock),
       description: form.description,
-      image: form.image
+      image: form.image,
+      hasVariants: Boolean(form.hasVariants && formattedVariants && formattedVariants.length > 0),
+      variants: formattedVariants
     };
 
     try {
-      const url = editingMenu ? `${API_URL}/api/menus/${editingMenu.id_menu}` : `${API_URL}/api/menus`;
-      const res = await fetch(url, {
+      const endpoint = editingMenu ? `/api/menus/${editingMenu.id_menu}` : '/api/menus';
+      const res = await fetchWithAuth(endpoint, {
         method: editingMenu ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        localStorage.removeItem('adminMenusCache');
         setIsModalOpen(false);
         fetchData();
       } else {
@@ -137,8 +169,11 @@ const MenuPage: React.FC = () => {
   const handleDelete = async (id: number) => {
     if (!window.confirm('Apakah Anda yakin ingin menghapus produk ini? Tindakan ini tidak dapat dibatalkan.')) return;
     try {
-      const res = await fetch(`${API_URL}/api/menus/${id}`, { method: 'DELETE' });
-      if (res.ok) fetchData();
+      const res = await fetchWithAuth(`/api/menus/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        localStorage.removeItem('adminMenusCache');
+        fetchData();
+      }
     } catch (err) {
       alert('Gagal menghapus');
     }
@@ -173,7 +208,7 @@ const MenuPage: React.FC = () => {
         </div>
         <button 
           onClick={() => handleOpenModal()}
-          className="w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-emerald-500/30 transition-all active:scale-95"
+          className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-emerald-600/20 transition-all active:scale-95"
         >
           <Plus size={20} />
           Tambah Produk
@@ -220,7 +255,11 @@ const MenuPage: React.FC = () => {
                   <td className="px-6 py-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-gray-900">Rp {menu.price.toLocaleString('id-ID')}</span>
-                      {(menu.priceTakeaway || menu.priceDineIn) && (
+                      {menu.hasVariants && menu.variants && menu.variants.length > 0 ? (
+                        <span className="text-[10px] text-blue-600 font-semibold bg-blue-50 px-2 py-0.5 rounded-md w-fit">
+                          {menu.variants.length} Varian Menu
+                        </span>
+                      ) : (menu.priceTakeaway || menu.priceDineIn) && (
                         <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md w-fit">Multi-Harga Aktif</span>
                       )}
                     </div>
@@ -302,26 +341,163 @@ const MenuPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100 space-y-4">
-            <h4 className="text-xs font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-2"><Tag size={14}/> Penetapan Harga (Opsional)</h4>
-            <div>
-              <label className="block mb-1.5 text-sm font-semibold text-gray-700">Harga Default / Utama <span className="text-red-500">*</span></label>
-              <div className="relative">
-                <span className="absolute left-3 top-2.5 text-gray-500 text-sm font-bold">Rp</span>
-                <input type="number" value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} className="bg-white border border-emerald-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 pl-10 shadow-sm font-bold" required />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Varian Menu Section */}
+          <div className="bg-blue-50/40 p-4 rounded-2xl border border-blue-100 space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <label className="block mb-1 text-xs font-medium text-gray-600">Dine-in (Di Tempat)</label>
-                <input type="number" value={form.priceDineIn} onChange={e => setForm({ ...form, priceDineIn: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
+                <h4 className="text-xs font-bold text-blue-700 uppercase tracking-widest flex items-center gap-2">
+                  <Tag size={14}/> Varian Menu & Harga
+                </h4>
+                <p className="text-[11px] text-gray-500 mt-0.5">Contoh: Dengan Nasi / Tanpa Nasi</p>
               </div>
-              <div>
-                <label className="block mb-1 text-xs font-medium text-gray-600">Takeaway (Bungkus)</label>
-                <input type="number" value={form.priceTakeaway} onChange={e => setForm({ ...form, priceTakeaway: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
-              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  checked={form.hasVariants} 
+                  onChange={e => {
+                    const isChecked = e.target.checked;
+                    let nextVariants = form.variants;
+                    if (isChecked && (!nextVariants || nextVariants.length === 0)) {
+                      nextVariants = [
+                        { id: `var_${Date.now()}_1`, name: 'Dengan Nasi', price: form.price || 15000, priceDineIn: form.price || 15000, priceTakeaway: form.price || 15000 },
+                        { id: `var_${Date.now()}_2`, name: 'Tanpa Nasi', price: Math.max(0, (form.price || 15000) - 3000), priceDineIn: '', priceTakeaway: '' }
+                      ];
+                    }
+                    setForm({ ...form, hasVariants: isChecked, variants: nextVariants });
+                  }} 
+                  className="sr-only peer" 
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              </label>
             </div>
+
+            {form.hasVariants && (
+              <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({
+                        ...form,
+                        variants: [
+                          ...form.variants,
+                          { id: `var_${Date.now()}`, name: '', price: form.price || '', priceDineIn: '', priceTakeaway: '' }
+                        ]
+                      });
+                    }}
+                    className="text-xs font-bold text-blue-600 bg-white border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+                  >
+                    + Tambah Varian
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({
+                        ...form,
+                        variants: [
+                          { id: `var_${Date.now()}_1`, name: 'Dengan Nasi', price: form.price || 15000, priceDineIn: form.price || 15000, priceTakeaway: form.price || 15000 },
+                          { id: `var_${Date.now()}_2`, name: 'Tanpa Nasi', price: Math.max(0, (form.price || 15000) - 3000), priceDineIn: '', priceTakeaway: '' }
+                        ]
+                      });
+                    }}
+                    className="text-xs font-bold text-gray-600 bg-white border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    Preset: Porsi Nasi
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {form.variants.map((v, i) => (
+                    <div key={v.id || i} className="bg-white p-3 rounded-xl border border-gray-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-gray-700">Varian #{i + 1}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm({ ...form, variants: form.variants.filter((_, idx) => idx !== i) });
+                          }}
+                          className="text-red-400 hover:text-red-600 p-1"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Nama (misal: Dengan Nasi)"
+                          value={v.name}
+                          onChange={e => {
+                            const updated = [...form.variants];
+                            updated[i] = { ...updated[i], name: e.target.value };
+                            setForm({ ...form, variants: updated });
+                          }}
+                          className="bg-gray-50 border border-gray-200 text-xs rounded-lg p-2 font-bold"
+                          required
+                        />
+                        <input
+                          type="number"
+                          placeholder="Harga Dine-In"
+                          value={v.priceDineIn || v.price}
+                          onChange={e => {
+                            const updated = [...form.variants];
+                            updated[i] = { ...updated[i], price: e.target.value, priceDineIn: e.target.value };
+                            setForm({ ...form, variants: updated });
+                          }}
+                          className="bg-gray-50 border border-gray-200 text-xs rounded-lg p-2 font-bold"
+                          required
+                        />
+                        <input
+                          type="number"
+                          placeholder="Harga Takeaway"
+                          value={v.priceTakeaway || v.price}
+                          onChange={e => {
+                            const updated = [...form.variants];
+                            updated[i] = { ...updated[i], priceTakeaway: e.target.value };
+                            setForm({ ...form, variants: updated });
+                          }}
+                          className="bg-gray-50 border border-gray-200 text-xs rounded-lg p-2 font-bold"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Stok (opsional)"
+                          value={v.stock !== null && v.stock !== undefined ? v.stock : ''}
+                          onChange={e => {
+                            const updated = [...form.variants];
+                            updated[i] = { ...updated[i], stock: e.target.value };
+                            setForm({ ...form, variants: updated });
+                          }}
+                          className="bg-gray-50 border border-gray-200 text-xs rounded-lg p-2 font-bold"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+
+          {!form.hasVariants && (
+            <div className="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100 space-y-4">
+              <h4 className="text-xs font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-2"><Tag size={14}/> Penetapan Harga</h4>
+              <div>
+                <label className="block mb-1.5 text-sm font-semibold text-gray-700">Harga Default / Utama <span className="text-red-500">*</span></label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2.5 text-gray-500 text-sm font-bold">Rp</span>
+                  <input type="number" value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} className="bg-white border border-emerald-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 pl-10 shadow-sm font-bold" required />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-xs font-medium text-gray-600">Dine-in (Di Tempat)</label>
+                  <input type="number" value={form.priceDineIn} onChange={e => setForm({ ...form, priceDineIn: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
+                </div>
+                <div>
+                  <label className="block mb-1 text-xs font-medium text-gray-600">Takeaway (Bungkus)</label>
+                  <input type="number" value={form.priceTakeaway} onChange={e => setForm({ ...form, priceTakeaway: e.target.value })} className="bg-white border border-gray-200 text-sm rounded-lg w-full p-2" placeholder="Sama dg default" />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="bg-orange-50/30 p-4 rounded-2xl border border-orange-100 space-y-4">
             <h4 className="text-xs font-bold text-orange-600 uppercase tracking-widest flex items-center gap-2"><AlertCircle size={14}/> Manajemen Inventaris</h4>

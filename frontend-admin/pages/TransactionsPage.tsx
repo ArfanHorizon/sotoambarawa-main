@@ -1,17 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { API_URL } from '../constants';
-import { Search, Filter, RefreshCw, FileText, Calendar, MoreVertical, XCircle, CheckCircle2, RotateCcw } from 'lucide-react';
+import { fetchWithAuth } from '../api';
+import Modal from '../components/Modal';
+import { Search, Filter, RefreshCw, FileText, Calendar, MoreVertical, XCircle, CheckCircle2, RotateCcw, Printer, User, UtensilsCrossed, CreditCard } from 'lucide-react';
 
 const TransactionsPage: React.FC = () => {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState({ search: '', startDate: '', endDate: '', status: '' });
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
 
   const fetchData = async () => {
     setIsRefreshing(true);
     try {
-      const res = await fetch(`${API_URL}/api/transactions`);
+      const res = await fetchWithAuth('/api/transactions');
       if (res.ok) setTransactions(await res.json());
     } catch (err) {
       console.error('Fetch error', err);
@@ -24,6 +27,28 @@ const TransactionsPage: React.FC = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const handleRefund = async (t: any) => {
+    const orderLabel = t.orderNo || `TRX-${t.id_transaction}`;
+    if (!window.confirm(`Apakah Anda yakin ingin me-refund transaksi ${orderLabel}? Stok produk akan dikembalikan ke inventaris.`)) {
+      return;
+    }
+
+    try {
+      const res = await fetchWithAuth(`/api/transactions/${t.id_transaction}/refund`, {
+        method: 'POST'
+      });
+      if (res.ok) {
+        alert(`Transaksi ${orderLabel} berhasil di-refund! Stok telah dikembalikan.`);
+        fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Gagal refund: ${err.error || 'Terjadi kesalahan'}`);
+      }
+    } catch (e) {
+      alert('Gagal memproses refund.');
+    }
+  };
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter(t => {
@@ -49,7 +74,8 @@ const TransactionsPage: React.FC = () => {
       completed: { bg: 'bg-emerald-50', text: 'text-emerald-700', icon: <CheckCircle2 size={12}/> },
       pending: { bg: 'bg-amber-50', text: 'text-amber-700', icon: <RefreshCw size={12} className="animate-spin-slow"/> },
       confirmed: { bg: 'bg-blue-50', text: 'text-blue-700', icon: <CheckCircle2 size={12}/> },
-      cancelled: { bg: 'bg-red-50', text: 'text-red-700', icon: <XCircle size={12}/> }
+      cancelled: { bg: 'bg-red-50', text: 'text-red-700', icon: <XCircle size={12}/> },
+      refund: { bg: 'bg-rose-50', text: 'text-rose-700 font-bold', icon: <RotateCcw size={12}/> }
     };
     return map[status] || { bg: 'bg-gray-50', text: 'text-gray-700', icon: null };
   };
@@ -116,6 +142,7 @@ const TransactionsPage: React.FC = () => {
             <option value="pending">Menunggu</option>
             <option value="confirmed">Dikonfirmasi</option>
             <option value="cancelled">Dibatalkan</option>
+            <option value="refund">Di-refund</option>
           </select>
           
           <button 
@@ -194,16 +221,24 @@ const TransactionsPage: React.FC = () => {
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg capitalize ${conf.bg} ${conf.text}`}>
                         {conf.icon}
-                        {t.status || '-'}
+                        {t.status === 'refund' ? 'Di-refund' : (t.status || '-')}
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-all" title="Lihat Struk">
+                        <button 
+                          onClick={() => setSelectedReceipt(t)}
+                          className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-all" 
+                          title="Lihat Struk"
+                        >
                           <FileText size={18} />
                         </button>
                         {t.status === 'completed' && (
-                          <button className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Refund/Batalkan">
+                          <button 
+                            onClick={() => handleRefund(t)}
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" 
+                            title="Refund/Batalkan"
+                          >
                             <RotateCcw size={18} />
                           </button>
                         )}
@@ -227,6 +262,100 @@ const TransactionsPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Receipt Modal */}
+      <Modal isOpen={!!selectedReceipt} onClose={() => setSelectedReceipt(null)} title={`Detail Struk #${selectedReceipt?.orderNo || selectedReceipt?.id_transaction || ''}`}>
+        {selectedReceipt && (
+          <div className="space-y-6 text-gray-800">
+            <div className="bg-gray-50/70 p-4 rounded-2xl border border-gray-100 space-y-2.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-gray-400 font-medium">No. Transaksi</span>
+                <span className="font-bold text-gray-900">{selectedReceipt.orderNo || `TRX-${selectedReceipt.id_transaction}`}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400 font-medium">Waktu</span>
+                <span className="font-semibold text-gray-700">{new Date(selectedReceipt.createdAt).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400 font-medium">Kasir</span>
+                <span className="font-semibold text-gray-700">{selectedReceipt.cashierName || 'Owner'}</span>
+              </div>
+              {selectedReceipt.customerName && (
+                <div className="flex justify-between">
+                  <span className="text-gray-400 font-medium">Pelanggan</span>
+                  <span className="font-bold text-blue-600">{selectedReceipt.customerName}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center pt-1 border-t border-gray-200/60">
+                <span className="text-gray-400 font-medium">Tipe / Metode</span>
+                <div className="flex gap-2">
+                  <span className="bg-purple-50 text-purple-700 font-bold px-2 py-0.5 rounded text-[10px] uppercase">
+                    {selectedReceipt.orderType || 'Dine In'}
+                  </span>
+                  <span className="bg-orange-50 text-orange-700 font-bold px-2 py-0.5 rounded text-[10px] uppercase">
+                    {selectedReceipt.paymentType || 'CASH'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-400 font-medium">Status</span>
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${statusConfig(selectedReceipt.status).bg} ${statusConfig(selectedReceipt.status).text}`}>
+                  {selectedReceipt.status === 'refund' ? 'Di-refund' : selectedReceipt.status}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Rincian Item</h4>
+              <div className="divide-y divide-gray-100 border border-gray-100 rounded-2xl overflow-hidden bg-white">
+                {(selectedReceipt.items || []).map((it: any, idx: number) => (
+                  <div key={idx} className="p-3.5 flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-bold text-gray-900">{it.menuName}</p>
+                      <p className="text-gray-400 mt-0.5 font-medium">
+                        {it.quantity} x Rp {Number(it.price).toLocaleString('id-ID')}
+                      </p>
+                    </div>
+                    <span className="font-bold text-gray-900 text-sm">
+                      Rp {(it.quantity * it.price).toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100 flex items-center justify-between">
+              <span className="font-bold text-gray-700 text-sm">Total Pembayaran</span>
+              <span className="text-2xl font-black text-emerald-700">
+                Rp {(selectedReceipt.totalAmount || 0).toLocaleString('id-ID')}
+              </span>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-3 px-4 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors"
+              >
+                <Printer size={16} /> Cetak Struk
+              </button>
+              {selectedReceipt.status === 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trx = selectedReceipt;
+                    setSelectedReceipt(null);
+                    handleRefund(trx);
+                  }}
+                  className="py-3 px-5 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-rose-100 transition-colors"
+                >
+                  <RotateCcw size={16} /> Refund Transaksi
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

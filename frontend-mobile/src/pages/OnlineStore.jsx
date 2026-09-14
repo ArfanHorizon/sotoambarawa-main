@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { ShoppingCart, Plus, Minus, Trash2, Send, ArrowLeft, CheckCircle, Clock, Package, Download, User, Phone, Mail, MapPin, UtensilsCrossed, ShoppingBag, MessageSquare, Search, LayoutGrid, List, X, ArrowUpDown, ChevronDown, RefreshCw } from 'lucide-react'
 
-const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
-const API = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
+import { API } from '../utils/api';
 // ─── Canvas receipt generator (same as cashier) ───
 function drawOnlineReceipt(order, customer) {
   const W = 600, PAD = 40, LINE_H = 28
@@ -40,6 +39,7 @@ export default function OnlineStore() {
   const [activeCategory, setActiveCategory] = useState(null)
   const [orderType, setOrderType] = useState('Makan di tempat')
   const [orderNotes, setOrderNotes] = useState('')
+  const [selectedVariantMenu, setSelectedVariantMenu] = useState(null)
   const [customer, setCustomer] = useState(() => { try { return JSON.parse(sessionStorage.getItem('sba_customer')) || {name:'',phone:'',email:'',address:''} } catch(e) { return {name:'',phone:'',email:'',address:''} } })
   const [viewMode, setViewMode] = useState('grid')
   const [searchQuery, setSearchQuery] = useState('')
@@ -72,13 +72,51 @@ export default function OnlineStore() {
     } catch(e) {} finally { setLoading(false) }
   }
 
-  const addToCart = (m) => {
-    const ex = cart.find(i => i.id_menu === m.id_menu)
-    if (ex) setCart(cart.map(i => i.id_menu === m.id_menu ? {...i,quantity:i.quantity+1} : i))
-    else setCart([...cart, {...m, quantity:1}])
+  const addToCart = (m, selectedVariant = null) => {
+    let vars = m.variants;
+    if (typeof vars === 'string') {
+      try { vars = JSON.parse(vars); } catch { vars = []; }
+    }
+    const hasVars = Boolean(m.hasVariants || (Array.isArray(vars) && vars.length > 0)) && Array.isArray(vars) && vars.length > 0;
+
+    if (!selectedVariant && hasVars) {
+      setSelectedVariantMenu({ ...m, variants: vars });
+      return;
+    }
+    const isVariant = !!selectedVariant;
+    const cartItemId = isVariant
+      ? `${m.id_menu}_${selectedVariant.id || selectedVariant.name}`
+      : m.id_menu;
+    const itemName = isVariant ? `${m.name} (${selectedVariant.name})` : m.name;
+    const itemPrice = isVariant ? (selectedVariant.price || selectedVariant.priceDineIn || m.price) : m.price;
+
+    const ex = cart.find(i => (i.cartItemId || i.id_menu) === cartItemId);
+    if (ex) {
+      setCart(cart.map(i => (i.cartItemId || i.id_menu) === cartItemId ? { ...i, quantity: i.quantity + 1 } : i));
+    } else {
+      setCart([...cart, {
+        ...m,
+        cartItemId,
+        id_menu: m.id_menu,
+        name: itemName,
+        variantName: isVariant ? selectedVariant.name : null,
+        price: itemPrice,
+        quantity: 1
+      }]);
+    }
   }
-  const updateQty = (id,d) => setCart(cart.map(i => i.id_menu===id ? {...i,quantity:Math.max(1,i.quantity+d)} : i))
-  const removeItem = (id) => setCart(cart.filter(i => i.id_menu!==id))
+
+  const updateQty = (cartItemId, d) => {
+    setCart(cart.map(i => {
+      const id = i.cartItemId || i.id_menu;
+      if (id === cartItemId) {
+        return { ...i, quantity: Math.max(1, i.quantity + d) };
+      }
+      return i;
+    }));
+  }
+
+  const removeItem = (cartItemId) => setCart(cart.filter(i => (i.cartItemId || i.id_menu) !== cartItemId))
   const cartTotal = cart.reduce((s,i) => s+i.price*i.quantity, 0)
   const cartCount = cart.reduce((s,i) => s+i.quantity, 0)
 
@@ -208,20 +246,28 @@ export default function OnlineStore() {
               ))}
             </div>
           </div>
-          {cart.map(item=>(
-            <div key={item.id_menu} className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-sm">{item.name}</p>
-                <p className="text-sm font-black text-[#001D3D]">Rp{item.price.toLocaleString('id-ID')}</p>
+          {cart.map(item => {
+            const itemId = item.cartItemId || item.id_menu;
+            return (
+              <div key={itemId} className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-sm">{item.name}</p>
+                  {item.variantName && (
+                    <span className="inline-block text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded font-bold mt-0.5">
+                      Varian: {item.variantName}
+                    </span>
+                  )}
+                  <p className="text-sm font-black text-[#001D3D] mt-0.5">Rp{item.price.toLocaleString('id-ID')}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button onClick={()=>updateQty(itemId,-1)} className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center active:scale-90"><Minus size={14}/></button>
+                  <span className="w-6 text-center font-black text-sm">{item.quantity}</span>
+                  <button onClick={()=>updateQty(itemId,1)} className="w-8 h-8 bg-[#001D3D] text-white rounded-lg flex items-center justify-center active:scale-90"><Plus size={14}/></button>
+                </div>
+                <button onClick={()=>removeItem(itemId)} className="p-1.5 text-red-400"><Trash2 size={16}/></button>
               </div>
-              <div className="flex items-center gap-2">
-                <button onClick={()=>updateQty(item.id_menu,-1)} className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center active:scale-90"><Minus size={14}/></button>
-                <span className="w-6 text-center font-black text-sm">{item.quantity}</span>
-                <button onClick={()=>updateQty(item.id_menu,1)} className="w-8 h-8 bg-[#001D3D] text-white rounded-lg flex items-center justify-center active:scale-90"><Plus size={14}/></button>
-              </div>
-              <button onClick={()=>removeItem(item.id_menu)} className="p-1.5 text-red-400"><Trash2 size={16}/></button>
-            </div>
-          ))}
+            );
+          })}
           {/* Notes */}
           <div>
             <label className="text-xs font-bold text-gray-500 mb-1 flex items-center gap-1.5"><MessageSquare size={14}/> Catatan Pesanan</label>
@@ -387,13 +433,51 @@ export default function OnlineStore() {
         )}
       </div>
 
-      {/* Cart FAB */}
-      {cartCount>0 && (
-        <div className="fixed bottom-0 left-0 right-0 px-3 py-2.5 bg-white border-t border-gray-100 z-20">
-          <button onClick={()=>setStep('cart')} className="w-full bg-[#001D3D] hover:bg-[#002d5e] text-white rounded-xl py-3.5 px-5 flex items-center justify-between shadow-lg shadow-blue-900/20 transition-all active:scale-[0.98]">
-            <div className="flex items-center gap-3"><div className="bg-white/15 p-1.5 rounded-lg"><ShoppingCart size={18}/></div><span className="font-bold text-sm">{cartCount} Item</span></div>
-            <span className="font-black text-sm">Rp{cartTotal.toLocaleString('id-ID')}</span>
-          </button>
+      {/* Variant Selection Modal */}
+      {selectedVariantMenu && (
+        <div 
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setSelectedVariantMenu(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100 shrink-0">
+              <h2 className="font-black text-lg text-gray-900">{selectedVariantMenu.name}</h2>
+              <button onClick={() => setSelectedVariantMenu(null)} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-900">
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-gray-400 font-medium">Pilih varian menu:</p>
+            <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-gray-100">
+              {(Array.isArray(selectedVariantMenu.variants) ? selectedVariantMenu.variants : []).map((v) => {
+                const varPrice = orderType === 'Bawa pulang'
+                  ? (v.priceTakeaway || v.price)
+                  : (v.priceDineIn || v.price);
+                return (
+                  <button
+                    key={v.id || v.name}
+                    onClick={() => {
+                      addToCart(selectedVariantMenu, v);
+                      setSelectedVariantMenu(null);
+                    }}
+                    className="w-full flex items-center justify-between py-3.5 hover:bg-blue-50/50 px-2 rounded-xl transition-all text-left group"
+                  >
+                    <div>
+                      <p className="font-bold text-sm text-gray-900 group-hover:text-[#001D3D]">{v.name}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {v.stock !== null && v.stock !== undefined && v.stock !== '' ? `${v.stock} Stok` : 'Tersedia'}
+                      </p>
+                    </div>
+                    <span className="font-black text-sm text-[#001D3D]">
+                      Rp{Number(varPrice).toLocaleString('id-ID')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -12,6 +12,19 @@ const SORT_OPTIONS = [
   { id: 'stock_desc',label: 'Stok Terbanyak' },
 ]
 
+export const getMenuVariants = (menu) => {
+  if (!menu) return [];
+  let v = menu.variants;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      v = [];
+    }
+  }
+  return Array.isArray(v) ? v : [];
+};
+
 export default function KatalogList({ menus, categories, loading, onAddProductClick, onEditProductClick, onAddToCart }) {
   const [viewMode, setViewMode]                 = useState('grid')
   const [isSearchOpen, setIsSearchOpen]         = useState(false)
@@ -20,6 +33,8 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
   const [sortBy, setSortBy]                     = useState('name_asc')
   const [isSortOpen, setIsSortOpen]             = useState(false)
   const [localCategories, setLocalCategories]   = useState(categories)
+  const [selectedVariantMenu, setSelectedVariantMenu] = useState(null)
+  const [variantOrderType, setVariantOrderType] = useState('takeaway')
 
   const dragItem = useRef(null)
   const dragOverItem = useRef(null)
@@ -232,26 +247,131 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
           </div>
         ) : (
           <div className={viewMode === 'grid' ? "grid grid-cols-3 sm:grid-cols-4 gap-3" : "space-y-4"}>
-            {sorted.map(menu => (
-              viewMode === 'grid' 
-                ? <GridItem key={menu.id_menu} menu={menu} onClick={() => onAddToCart(menu)} onEdit={() => onEditProductClick(menu)} />
-                : <ListItem key={menu.id_menu} menu={menu} onClick={() => onAddToCart(menu)} onEdit={() => onEditProductClick(menu)} />
-            ))}
+            {sorted.map(menu => {
+              const vars = getMenuVariants(menu);
+              const hasVars = Boolean(menu.hasVariants || vars.length > 0) && vars.length > 0;
+
+              const handleClick = () => {
+                if (hasVars) {
+                  setSelectedVariantMenu({
+                    ...menu,
+                    variants: vars
+                  });
+                } else {
+                  onAddToCart(menu);
+                }
+              };
+              return viewMode === 'grid' 
+                ? <GridItem key={menu.id_menu} menu={menu} variants={vars} hasVars={hasVars} onClick={handleClick} onEdit={() => onEditProductClick(menu)} />
+                : <ListItem key={menu.id_menu} menu={menu} variants={vars} hasVars={hasVars} onClick={handleClick} onEdit={() => onEditProductClick(menu)} />;
+            })}
           </div>
         )}
       </div>
+
+      {/* Variant Selection Modal (Matching Image 2) */}
+      {selectedVariantMenu && (
+        <div 
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setSelectedVariantMenu(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom-8 duration-300 max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100 shrink-0">
+              <div>
+                <h2 className="font-black text-lg text-gray-900 tracking-tight">{selectedVariantMenu.name}</h2>
+                <p className="text-xs text-gray-400 font-medium">Pilih varian porsi / menu</p>
+              </div>
+              <button 
+                onClick={() => setSelectedVariantMenu(null)}
+                className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-all"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Order Type Toggle Pills (Take Away / Dine In) */}
+            <div className="flex gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setVariantOrderType('takeaway')}
+                className={`px-5 py-2 rounded-full text-xs font-bold transition-all ${
+                  variantOrderType === 'takeaway'
+                    ? 'bg-[#001D3D] text-white shadow-md shadow-blue-900/20'
+                    : 'border border-gray-300 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                Take Away
+              </button>
+              <button
+                type="button"
+                onClick={() => setVariantOrderType('dinein')}
+                className={`px-5 py-2 rounded-full text-xs font-bold transition-all ${
+                  variantOrderType === 'dinein'
+                    ? 'bg-[#001D3D] text-white shadow-md shadow-blue-900/20'
+                    : 'border border-gray-300 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                Dine In
+              </button>
+            </div>
+
+            {/* Variant List */}
+            <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-gray-100 -mx-2 px-2">
+              {getMenuVariants(selectedVariantMenu).map((v) => {
+                const varPrice = variantOrderType === 'takeaway'
+                  ? (v.priceTakeaway || v.price)
+                  : (v.priceDineIn || v.price);
+
+                return (
+                  <button
+                    key={v.id || v.name}
+                    type="button"
+                    onClick={() => {
+                      onAddToCart(selectedVariantMenu, v, variantOrderType);
+                      setSelectedVariantMenu(null);
+                    }}
+                    className="w-full flex items-center justify-between py-4 hover:bg-blue-50/40 px-3 rounded-2xl transition-all text-left group"
+                  >
+                    <div>
+                      <p className="font-bold text-sm text-gray-900 group-hover:text-[#001D3D] transition-colors">
+                        {v.name}
+                      </p>
+                      <p className="text-xs text-gray-400 font-medium mt-0.5">
+                        {v.stock !== null && v.stock !== undefined && v.stock !== '' ? `${v.stock} Stok` : 'Tersedia'}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-bold text-sm text-gray-900 group-hover:text-[#001D3D]">
+                        Rp{Number(varPrice).toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function GridItem({ menu, onClick, onEdit }) {
+function GridItem({ menu, variants, hasVars, onClick, onEdit }) {
   const isOutOfStock = menu.trackStock && menu.stock <= 0
+  const vars = variants || getMenuVariants(menu)
+  const activeVars = hasVars !== undefined ? hasVars : vars.length > 0
   const displayPrice = menu.priceDineIn || menu.price || 0
   
   return (
-    <div className={`relative group animate-in fade-in zoom-in-95 duration-500 ${isOutOfStock ? 'opacity-60' : ''}`}>
+    <div 
+      onClick={onClick}
+      className={`relative group animate-in fade-in zoom-in-95 duration-500 cursor-pointer ${isOutOfStock ? 'opacity-60' : ''}`}
+    >
        <div 
-        onClick={onClick}
         className="w-full aspect-square bg-gray-50 rounded-[1.5rem] border border-gray-100 overflow-hidden mb-2 relative group-active:scale-[0.97] transition-all shadow-sm hover:shadow-md"
        >
           {menu.image ? (
@@ -265,24 +385,34 @@ function GridItem({ menu, onClick, onEdit }) {
             </div>
           )}
           
-          {/* Badge Stok */}
-          {menu.trackStock && (
-            <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-sm ${
-              menu.stock <= 0 ? 'bg-rose-500/90 text-white' : 
-              menu.stock <= 5 ? 'bg-amber-400/90 text-gray-900' :
-              'bg-emerald-500/90 text-white'
-            }`}>
-              {menu.stock <= 0 ? 'Habis' : `${menu.stock}`}
+          {/* Badge Stok / Variant */}
+          {activeVars ? (
+            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-blue-600/90 text-white backdrop-blur-md shadow-sm">
+              Variant
             </div>
+          ) : (
+            menu.trackStock && (
+              <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-sm ${
+                menu.stock <= 0 ? 'bg-rose-500/90 text-white' : 
+                menu.stock <= 5 ? 'bg-amber-400/90 text-gray-900' :
+                'bg-emerald-500/90 text-white'
+              }`}>
+                {menu.stock <= 0 ? 'Habis' : `${menu.stock}`}
+              </div>
+            )
           )}
 
           <div className="absolute inset-0 bg-black/0 group-active:bg-black/5 transition-colors" />
        </div>
 
        <div className="px-0.5 relative">
-          <p onClick={onClick} className="font-black text-[11px] text-gray-900 leading-tight mb-0.5 truncate">{menu.name}</p>
+          <p className="font-black text-[11px] text-gray-900 leading-tight mb-0.5 truncate">{menu.name}</p>
           <div className="flex items-center justify-between">
-            <p className="font-black text-[11px] text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
+            {activeVars ? (
+              <p className="font-black text-[11px] text-blue-600">{vars.length} Pilihan</p>
+            ) : (
+              <p className="font-black text-[11px] text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
+            )}
             <button 
               onClick={(e) => { e.stopPropagation(); onEdit(); }}
               className="w-6 h-6 rounded-full bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-blue-50 transition-all"
@@ -295,44 +425,57 @@ function GridItem({ menu, onClick, onEdit }) {
   )
 }
 
-function ListItem({ menu, onClick, onEdit }) {
+function ListItem({ menu, variants, hasVars, onClick, onEdit }) {
   const isOutOfStock = menu.trackStock && menu.stock <= 0
+  const vars = variants || getMenuVariants(menu)
+  const activeVars = hasVars !== undefined ? hasVars : vars.length > 0
   const displayPrice = menu.priceDineIn || menu.price || 0
 
   return (
     <div 
-      className={`flex items-center gap-5 p-4 rounded-[2rem] border border-gray-100 bg-white hover:border-blue-100 transition-all shadow-sm active:scale-[0.98] animate-in slide-in-from-right-4 duration-500 ${isOutOfStock ? 'opacity-60' : ''}`}
+      className={`flex items-center gap-4 p-4 rounded-[2rem] border border-gray-100 bg-white hover:border-blue-100 transition-all shadow-sm active:scale-[0.98] animate-in slide-in-from-right-4 duration-500 cursor-pointer ${isOutOfStock ? 'opacity-60' : ''}`}
+      onClick={onClick}
     >
-      <div onClick={onClick} className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden border border-gray-100">
+      <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden border border-gray-100 text-gray-500 font-black text-base">
         {menu.image ? (
           <img src={menu.image} className="w-full h-full object-cover" />
         ) : (
-          <Package size={24} className="text-gray-200" />
+          <span>{menu.name.slice(0, 2).toUpperCase()}</span>
         )}
       </div>
 
-      <div onClick={onClick} className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0">
         <p className="font-black text-sm text-gray-900 leading-none mb-1.5 truncate">{menu.name}</p>
         <div className="flex items-center gap-2">
-          <span className="text-[9px] font-black text-blue-500 uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded-full">
-            {menu.categoryName || 'UMUM'}
-          </span>
-          {menu.trackStock && (
-            <span className={`text-[9px] font-black uppercase tracking-widest ${menu.stock <= 0 ? 'text-rose-500' : 'text-gray-300'}`}>
-              • {menu.stock} Stok
-            </span>
+          {activeVars ? (
+            <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full">Stock Variant</span>
+          ) : (
+            menu.trackStock && (
+              <span className={`text-[10px] font-medium ${menu.stock <= 0 ? 'text-rose-500 font-black' : 'text-gray-400'}`}>
+                {menu.stock} Stok
+              </span>
+            )
+          )}
+        </div>
+        <div className="mt-1">
+          {activeVars ? (
+            <p className="text-xs font-black text-blue-600">{vars.length} Pilihan Harga</p>
+          ) : (
+            <p className="text-xs font-black text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
           )}
         </div>
       </div>
 
-      <div className="text-right flex items-center gap-4 shrink-0">
-        <p className="font-black text-sm text-[#001D3D]">Rp{displayPrice.toLocaleString('id-ID')}</p>
+      <div className="flex items-center gap-2 shrink-0">
         <button 
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
-          className="w-10 h-10 rounded-2xl bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-blue-50 transition-all"
+          className="w-9 h-9 rounded-2xl bg-gray-50 flex items-center justify-center text-gray-300 hover:text-[#001D3D] hover:bg-blue-50 transition-all"
         >
-          <Pencil size={16} />
+          <Pencil size={14} />
         </button>
+        <div className="w-10 h-10 rounded-2xl border border-gray-200 flex items-center justify-center text-gray-600 bg-white hover:bg-blue-50 hover:border-blue-200 transition-colors shadow-sm">
+          <Plus size={18} />
+        </div>
       </div>
     </div>
   )

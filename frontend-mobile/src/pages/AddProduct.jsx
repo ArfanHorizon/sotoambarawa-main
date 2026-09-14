@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package } from 'lucide-react'
+import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package, Layers, Sparkles } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
 
 export default function AddProduct({ onBack, categories, onRefreshCategories, initialData, hideHeader = false }) {
@@ -34,6 +34,8 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [prices, setPrices] = useState({ takeaway: '', delivery: '', dinein: '' });
+  const [hasVariants, setHasVariants] = useState(false);
+  const [variants, setVariants] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [description, setDescription] = useState('');
   const [categorySearch, setCategorySearch] = useState('');
@@ -60,6 +62,21 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         dinein: initialData.priceDineIn?.toString() || ''
       });
       setShowMultiPrice(!!(initialData.priceTakeaway || initialData.priceDelivery || initialData.priceDineIn));
+      
+      const rawVars = initialData.variants;
+      let parsedVars = [];
+      if (Array.isArray(rawVars)) {
+        parsedVars = rawVars;
+      } else if (typeof rawVars === 'string') {
+        try {
+          parsedVars = JSON.parse(rawVars);
+        } catch {
+          parsedVars = [];
+        }
+      }
+      setHasVariants(Boolean(initialData.hasVariants || parsedVars.length > 0));
+      setVariants(parsedVars);
+
       setSelectedCategory(categories.find(c => c.id_category === initialData.id_category) || null);
       setDescription(initialData.description || '');
       setTrackStock(initialData.trackStock || false);
@@ -68,6 +85,56 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
       fetchStockHistory(initialData.id_menu);
     }
   }, [initialData, categories]);
+
+  const handleAddVariant = (varName = '', varPrice = '', dineIn = '', takeaway = '', stock = '') => {
+    setVariants(prev => [
+      ...prev,
+      {
+        id: `var_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        name: varName,
+        price: varPrice || '',
+        priceDineIn: dineIn || varPrice || '',
+        priceTakeaway: takeaway || varPrice || '',
+        stock: stock || ''
+      }
+    ]);
+  };
+
+  const handleUpdateVariant = (id, field, value) => {
+    setVariants(prev => prev.map(v => v.id === id ? { ...v, [field]: value } : v));
+  };
+
+  const handleUpdateVariantMulti = (id, updates) => {
+    setVariants(prev => prev.map(v => v.id === id ? { ...v, ...updates } : v));
+  };
+
+  const handleRemoveVariant = (id) => {
+    setVariants(prev => prev.filter(v => v.id !== id));
+  };
+
+  const handleApplyPreset = (type) => {
+    const baseP = price ? cleanNumber(price) : '15000';
+    if (type === 'nasi') {
+      const p1 = baseP;
+      const p2 = Math.max(0, parseInt(baseP) - 3000).toString();
+      setVariants([
+        { id: `var_${Date.now()}_1`, name: 'Dengan Nasi', price: p1, priceDineIn: p1, priceTakeaway: p1, stock: '' },
+        { id: `var_${Date.now()}_2`, name: 'Tanpa Nasi', price: p2, priceDineIn: p2, priceTakeaway: p2, stock: '' }
+      ]);
+    } else if (type === 'ukuran') {
+      const p1 = baseP;
+      const p2 = (parseInt(baseP) + 5000).toString();
+      setVariants([
+        { id: `var_${Date.now()}_1`, name: 'Porsi Biasa', price: p1, priceDineIn: p1, priceTakeaway: p1, stock: '' },
+        { id: `var_${Date.now()}_2`, name: 'Porsi Jumbo', price: p2, priceDineIn: p2, priceTakeaway: p2, stock: '' }
+      ]);
+    } else if (type === 'suhu') {
+      setVariants([
+        { id: `var_${Date.now()}_1`, name: 'Panas / Hangat', price: baseP, priceDineIn: baseP, priceTakeaway: baseP, stock: '' },
+        { id: `var_${Date.now()}_2`, name: 'Dingin / Es', price: baseP, priceDineIn: baseP, priceTakeaway: baseP, stock: '' }
+      ]);
+    }
+  };
 
   const fetchStockHistory = async (id) => {
     try {
@@ -87,9 +154,31 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   const finalStockPreview = calculateFinalStock();
 
   const handleSaveProduct = async () => {
-    if (!name || (!price && !showMultiPrice)) {
-      alert("Nama dan Harga harus diisi!");
+    if (!name) {
+      alert("Nama produk harus diisi!");
       return;
+    }
+
+    if (hasVariants) {
+      if (variants.length === 0) {
+        alert("Tambahkan minimal 1 varian menu!");
+        return;
+      }
+      for (const v of variants) {
+        if (!v.name || !v.name.trim()) {
+          alert("Nama setiap varian harus diisi!");
+          return;
+        }
+        if (!v.price && !v.priceDineIn) {
+          alert(`Harga untuk varian "${v.name}" harus diisi!`);
+          return;
+        }
+      }
+    } else {
+      if (!price && !showMultiPrice) {
+        alert("Harga produk harus diisi!");
+        return;
+      }
     }
     
     setLoading(true);
@@ -99,12 +188,27 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         const cleaned = val.toString().replace(/[^0-9]/g, '');
         return cleaned ? parseInt(cleaned) : 0;
       };
+
+      const formattedVariants = hasVariants ? variants.map(v => ({
+        id: v.id || `var_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        name: v.name.trim(),
+        price: getNum(v.price || v.priceDineIn),
+        priceDineIn: v.priceDineIn ? getNum(v.priceDineIn) : getNum(v.price),
+        priceTakeaway: v.priceTakeaway ? getNum(v.priceTakeaway) : (v.priceDineIn ? getNum(v.priceDineIn) : getNum(v.price)),
+        stock: v.stock ? getNum(v.stock) : null
+      })) : null;
       
+      const primaryPrice = hasVariants && formattedVariants?.length > 0
+        ? formattedVariants[0].price
+        : getNum(price);
+
+      const hasActualVars = Boolean(hasVariants && formattedVariants && formattedVariants.length > 0);
+
       const payload = {
         name,
         id_category: selectedCategory?.id_category ? Number(selectedCategory.id_category) : null,
         categoryName: selectedCategory?.name || 'Lainnya',
-        price: getNum(price),
+        price: primaryPrice,
         priceTakeaway: showMultiPrice ? getNum(prices.takeaway) : null,
         priceDelivery: showMultiPrice ? getNum(prices.delivery) : null,
         priceDineIn: showMultiPrice ? getNum(prices.dinein) : null,
@@ -112,6 +216,8 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         stock: Number(finalStockPreview),
         minStock: Number(minStock) || 0,
         description,
+        hasVariants: hasActualVars,
+        variants: hasActualVars ? formattedVariants : null,
         adjustmentType: stockAdjustmentAmount ? stockAdjustmentType : null,
         adjustmentAmount: stockAdjustmentAmount ? Number(stockAdjustmentAmount) : null,
         adjustmentNotes: stockNotes
@@ -126,6 +232,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
       });
 
       if (res.ok) {
+        localStorage.removeItem('menusCache');
         onBack();
       } else {
         const errorData = await res.json().catch(() => ({}));
@@ -372,7 +479,131 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
                 placeholder="Ayam Goreng Spesial" 
               />
 
-              {!showMultiPrice && (
+              {/* Toggle Memiliki Varian Produk */}
+              <div className="bg-gray-50 rounded-[2rem] p-6 space-y-4 border border-gray-100">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                      <Layers size={16} className="text-[#001D3D]" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-sm text-gray-800">Varian Menu & Harga</span>
+                      <p className="text-[10px] text-gray-400 font-medium">Misal: Dengan Nasi / Tanpa Nasi</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => {
+                    const nextVal = !hasVariants;
+                    setHasVariants(nextVal);
+                    if (nextVal && variants.length === 0) {
+                      handleApplyPreset('nasi');
+                    }
+                  }}
+                    className={`w-12 h-6 rounded-full transition-colors relative ${hasVariants ? 'bg-[#001D3D]' : 'bg-gray-200'}`}
+                  >
+                    <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-0.5 transition-all ${hasVariants ? 'left-6' : 'left-0.5'}`} />
+                  </button>
+                </div>
+
+                {hasVariants && (
+                  <div className="space-y-4 pt-2 animate-in fade-in duration-300">
+                    {/* Preset Buttons */}
+                    <div className="flex flex-wrap gap-2 pt-1 pb-1">
+                      <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest self-center mr-1">Preset:</span>
+                      <button type="button" onClick={() => handleApplyPreset('nasi')} className="px-3 py-1.5 bg-white border border-gray-200 text-[#001D3D] rounded-xl text-xs font-bold hover:bg-blue-50 transition-colors shadow-sm">
+                        + Porsi Nasi
+                      </button>
+                      <button type="button" onClick={() => handleApplyPreset('ukuran')} className="px-3 py-1.5 bg-white border border-gray-200 text-[#001D3D] rounded-xl text-xs font-bold hover:bg-blue-50 transition-colors shadow-sm">
+                        + Ukuran
+                      </button>
+                      <button type="button" onClick={() => handleApplyPreset('suhu')} className="px-3 py-1.5 bg-white border border-gray-200 text-[#001D3D] rounded-xl text-xs font-bold hover:bg-blue-50 transition-colors shadow-sm">
+                        + Suhu
+                      </button>
+                    </div>
+
+                    {/* Variant Cards List */}
+                    <div className="space-y-3">
+                      {variants.map((v, idx) => (
+                        <div key={v.id || idx} className="bg-white rounded-2xl p-4 border border-gray-200/80 shadow-sm space-y-3 relative group">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full bg-blue-100 text-[#001D3D] text-[10px] font-black flex items-center justify-center">
+                                {idx + 1}
+                              </span>
+                              <span className="text-xs font-black uppercase text-gray-500 tracking-wider">Varian {idx + 1}</span>
+                            </div>
+                            <button type="button" onClick={() => handleRemoveVariant(v.id)} className="p-1.5 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors">
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+
+                          {/* Nama Varian */}
+                          <div>
+                            <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Nama Varian *</label>
+                            <input
+                              type="text"
+                              value={v.name}
+                              onChange={(e) => handleUpdateVariant(v.id, 'name', e.target.value)}
+                              placeholder="Misal: Dengan Nasi / Tanpa Nasi"
+                              className="w-full bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:bg-white focus:border-[#001D3D] transition-all"
+                            />
+                          </div>
+
+                          {/* Harga Varian */}
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Harga Dine-In *</label>
+                              <input
+                                type="text"
+                                value={formatRupiah(v.priceDineIn || v.price)}
+                                onChange={(e) => {
+                                  const val = cleanNumber(e.target.value);
+                                  handleUpdateVariantMulti(v.id, { price: val, priceDineIn: val });
+                                }}
+                                placeholder="Rp 0"
+                                className="w-full bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:bg-white focus:border-[#001D3D] transition-all text-right"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Harga Takeaway</label>
+                              <input
+                                type="text"
+                                value={formatRupiah(v.priceTakeaway || v.price)}
+                                onChange={(e) => handleUpdateVariant(v.id, 'priceTakeaway', cleanNumber(e.target.value))}
+                                placeholder="Rp 0"
+                                className="w-full bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:bg-white focus:border-[#001D3D] transition-all text-right"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Stok Varian (opsional) */}
+                          {trackStock && (
+                            <div>
+                              <label className="block text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Stok Varian</label>
+                              <input
+                                type="number"
+                                value={v.stock}
+                                onChange={(e) => handleUpdateVariant(v.id, 'stock', e.target.value)}
+                                placeholder="Contoh: 10"
+                                className="w-full bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-sm font-bold text-gray-800 outline-none focus:bg-white focus:border-[#001D3D] transition-all"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddVariant()}
+                      className="w-full py-3 bg-white border-2 border-dashed border-gray-200 hover:border-[#001D3D] hover:bg-blue-50/50 text-[#001D3D] rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+                    >
+                      <Plus size={16} /> Tambah Varian Baru
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!hasVariants && !showMultiPrice && (
                 <FormField 
                   label="Harga Standar" 
                   icon={<DollarSign size={18} />} 
@@ -382,41 +613,43 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
                 />
               )}
 
-              <div className="bg-gray-50 rounded-[2rem] p-6 space-y-4 border border-gray-100">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center shadow-sm">
-                       <DollarSign size={16} className="text-[#001D3D]" />
+              {!hasVariants && (
+                <div className="bg-gray-50 rounded-[2rem] p-6 space-y-4 border border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                         <DollarSign size={16} className="text-[#001D3D]" />
+                      </div>
+                      <span className="font-bold text-sm text-gray-800">Harga per Tipe Pesanan</span>
                     </div>
-                    <span className="font-bold text-sm text-gray-800">Harga per Tipe Pesanan</span>
+                    <button onClick={() => setShowMultiPrice(!showMultiPrice)}
+                      className={`w-12 h-6 rounded-full transition-colors relative ${showMultiPrice ? 'bg-[#001D3D]' : 'bg-gray-200'}`}
+                    >
+                      <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-0.5 transition-all ${showMultiPrice ? 'left-6' : 'left-0.5'}`} />
+                    </button>
                   </div>
-                  <button onClick={() => setShowMultiPrice(!showMultiPrice)}
-                    className={`w-12 h-6 rounded-full transition-colors relative ${showMultiPrice ? 'bg-[#001D3D]' : 'bg-gray-200'}`}
-                  >
-                    <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-0.5 transition-all ${showMultiPrice ? 'left-6' : 'left-0.5'}`} />
-                  </button>
-                </div>
 
-                {showMultiPrice && (
-                  <div className="grid grid-cols-1 gap-4 pt-2 animate-in fade-in duration-300">
-                    {['Dine-In', 'Takeaway'].map(type => {
-                      const key = type.toLowerCase().replace('-', '');
-                      return (
-                        <div key={type} className="bg-white rounded-2xl p-4 flex items-center gap-4 border border-gray-100 shadow-sm">
-                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest w-20">{type}</span>
-                          <input 
-                            type="text" 
-                            value={formatRupiah(prices[key])} 
-                            onChange={(e) => setPrices({...prices, [key]: cleanNumber(e.target.value)})}
-                            placeholder="Rp 0"
-                            className="flex-1 bg-transparent text-sm font-bold outline-none text-right"
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
+                  {showMultiPrice && (
+                    <div className="grid grid-cols-1 gap-4 pt-2 animate-in fade-in duration-300">
+                      {['Dine-In', 'Takeaway'].map(type => {
+                        const key = type.toLowerCase().replace('-', '');
+                        return (
+                          <div key={type} className="bg-white rounded-2xl p-4 flex items-center gap-4 border border-gray-100 shadow-sm">
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest w-20">{type}</span>
+                            <input 
+                              type="text" 
+                              value={formatRupiah(prices[key])} 
+                              onChange={(e) => setPrices({...prices, [key]: cleanNumber(e.target.value)})}
+                              placeholder="Rp 0"
+                              className="flex-1 bg-transparent text-sm font-bold outline-none text-right"
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               
               <div onClick={() => setView('select-category')} className="bg-white rounded-[2rem] p-6 flex justify-between items-center border border-gray-100 shadow-sm cursor-pointer active:scale-[0.98] transition-all">
                 <div className="flex items-center gap-3">

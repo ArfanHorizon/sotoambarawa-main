@@ -8,7 +8,7 @@ const CustomersPage: React.FC = () => {
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<any | null>(null);
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '' });
@@ -30,8 +30,8 @@ const CustomersPage: React.FC = () => {
   useEffect(() => { fetchCustomers(); }, []);
 
   const filteredCustomers = useMemo(() => {
-    return customers.filter(c => 
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    return customers.filter(c =>
+      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (c.phone && c.phone.includes(searchQuery))
     );
   }, [customers, searchQuery]);
@@ -58,7 +58,7 @@ const CustomersPage: React.FC = () => {
       const url = editingCustomer ? `${API_URL}/api/customers/${editingCustomer.id_customer}` : `${API_URL}/api/customers`;
       const res = await fetch(url, {
         method: editingCustomer ? 'PUT' : 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
@@ -79,7 +79,7 @@ const CustomersPage: React.FC = () => {
     if (!window.confirm('Hapus pelanggan ini dari database?')) return;
     const token = localStorage.getItem('token');
     try {
-      const res = await fetch(`${API_URL}/api/customers/${id}`, { 
+      const res = await fetch(`${API_URL}/api/customers/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -116,7 +116,7 @@ const CustomersPage: React.FC = () => {
             className="bg-gray-50 border-none text-gray-900 text-sm rounded-2xl focus:ring-2 focus:ring-emerald-500/20 focus:bg-white block w-full pl-11 p-3 transition-all"
           />
         </div>
-        <button 
+        <button
           onClick={() => handleOpenModal()}
           className="w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-blue-500/30 transition-all active:scale-95"
         >
@@ -131,7 +131,7 @@ const CustomersPage: React.FC = () => {
           {filteredCustomers.map((c) => (
             <div key={c.id_customer} className="bg-white p-5 rounded-3xl shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-gray-100 hover:border-blue-100 hover:shadow-lg hover:shadow-blue-500/5 transition-all group relative overflow-hidden">
               <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-blue-50 to-transparent rounded-bl-full -z-0 opacity-50 group-hover:opacity-100 transition-opacity"></div>
-              
+
               <div className="flex justify-between items-start mb-4 relative z-10">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-50 text-blue-600 flex items-center justify-center font-black text-lg shadow-inner">
                   {c.name.charAt(0).toUpperCase()}
@@ -145,7 +145,7 @@ const CustomersPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-              
+
               <div className="relative z-10 space-y-1 mb-4">
                 <h3 className="font-bold text-gray-900 text-lg truncate">{c.name}</h3>
                 <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
@@ -199,23 +199,23 @@ const CustomersPage: React.FC = () => {
             <div>
               <label className="block mb-1.5 text-sm font-semibold text-gray-700">Nama Lengkap <span className="text-red-500">*</span></label>
               <div className="relative">
-                <span className="absolute left-3 top-3 text-gray-400"><Users size={16}/></span>
+                <span className="absolute left-3 top-3 text-gray-400"><Users size={16} /></span>
                 <input type="text" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pl-10 shadow-sm" placeholder="Budi Santoso" required />
               </div>
             </div>
-            
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block mb-1.5 text-sm font-semibold text-gray-700">No. Telepon / WA</label>
                 <div className="relative">
-                  <span className="absolute left-3 top-3 text-gray-400"><Phone size={16}/></span>
+                  <span className="absolute left-3 top-3 text-gray-400"><Phone size={16} /></span>
                   <input type="text" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pl-10 shadow-sm" placeholder="08123456789" />
                 </div>
               </div>
               <div>
                 <label className="block mb-1.5 text-sm font-semibold text-gray-700">Email</label>
                 <div className="relative">
-                  <span className="absolute left-3 top-3 text-gray-400"><Mail size={16}/></span>
+                  <span className="absolute left-3 top-3 text-gray-400"><Mail size={16} /></span>
                   <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pl-10 shadow-sm" placeholder="budi@email.com" />
                 </div>
               </div>
@@ -224,7 +224,7 @@ const CustomersPage: React.FC = () => {
             <div>
               <label className="block mb-1.5 text-sm font-semibold text-gray-700">Alamat Lengkap</label>
               <div className="relative">
-                <span className="absolute left-3 top-3 text-gray-400"><MapPin size={16}/></span>
+                <span className="absolute left-3 top-3 text-gray-400"><MapPin size={16} /></span>
                 <textarea rows={2} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pl-10 shadow-sm resize-none" placeholder="Jl. Raya Ambarawa No. 10"></textarea>
               </div>
             </div>
@@ -232,7 +232,7 @@ const CustomersPage: React.FC = () => {
             <div>
               <label className="block mb-1.5 text-sm font-semibold text-gray-700">Catatan Khusus</label>
               <div className="relative">
-                <span className="absolute left-3 top-3 text-gray-400"><FileText size={16}/></span>
+                <span className="absolute left-3 top-3 text-gray-400"><FileText size={16} /></span>
                 <input type="text" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 pl-10 shadow-sm" placeholder="Misal: Langganan VIP, Tidak suka pedas" />
               </div>
             </div>

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { ShoppingCart, LogIn, AlertCircle } from 'lucide-react';
 
-const _rawApi = import.meta.env.VITE_API_URL || 'https://soto-backend.vercel.app';
-const API = (_rawApi.startsWith('http') ? _rawApi : `https://${_rawApi}`).replace(/\/$/, '');
+import { API } from '../utils/api';
 
 const LoginPage = ({ onLogin }) => {
   const [username, setUsername] = useState('');

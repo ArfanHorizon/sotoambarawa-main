@@ -73,8 +73,16 @@ export default function Calculator({ onAddManual }) {
           <button onClick={() => handlePress('7')} className="py-6 border-r border-b border-gray-100 text-[#003B5C] font-semibold text-xl hover:bg-gray-50 active:bg-gray-100">7</button>
           <button onClick={() => handlePress('8')} className="py-6 border-r border-b border-gray-100 text-[#003B5C] font-semibold text-xl hover:bg-gray-50 active:bg-gray-100">8</button>
           <button onClick={() => handlePress('9')} className="py-6 border-r border-b border-gray-100 text-[#003B5C] font-semibold text-xl hover:bg-gray-50 active:bg-gray-100">9</button>
-          <button onClick={handleTambahClick} className="py-6 bg-[#E5E7EB] hover:bg-gray-300 active:bg-gray-400 border-l border-gray-100 flex items-center justify-center row-span-2 transition-colors">
-            <span className="font-bold text-white text-sm">Tambah</span>
+          <button 
+            onClick={handleTambahClick} 
+            disabled={amount === '0'}
+            className={`py-6 border-l border-gray-100 flex items-center justify-center row-span-2 transition-colors ${
+              amount !== '0' 
+                ? 'bg-[#001D3D] hover:bg-blue-900 active:bg-blue-950 text-white cursor-pointer' 
+                : 'bg-[#E5E7EB] text-gray-400 cursor-not-allowed'
+            }`}
+          >
+            <span className="font-bold text-sm">Tambah</span>
           </button>
 
           {/* Row 4 */}
