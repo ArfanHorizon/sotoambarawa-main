@@ -147,12 +147,6 @@ app.get('/api/telegram/get-chat-id', async (req: any, res: any) => {
   }
 });
 
-// ─── TEST NOTIFICATION ENDPOINT ──────────────────────────────────────────────
-app.post('/api/alerts/test', async (req: any, res: any) => {
-  const { name = 'Soto Bening Spesial', stock = 3 } = req.body;
-  await notificationService.sendLowStockAlert(0, name, stock);
-  res.json({ message: `Test alert triggered for ${name} with stock ${stock}` });
-});
 
 // AUTH ENDPOINTS
 app.post('/api/auth/login', async (req, res) => {
