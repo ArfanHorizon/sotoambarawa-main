@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react'
-import { Search, Calendar, Filter, ChevronLeft, ChevronRight, Printer, Send, ReceiptText, X, ArrowLeft, User, RefreshCcw } from 'lucide-react'
+import { Search, Calendar, Filter, ChevronLeft, ChevronRight, Printer, Send, ReceiptText, X, ArrowLeft, User, RefreshCcw, CloudOff, RefreshCw } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import { getOfflineQueue, syncOfflineQueue } from '../utils/offlineQueue'
 import ShareReceiptModal from '../components/ShareReceiptModal'
-
-const API = window.location.origin
+import UIModal from '../components/UIModal'
 
 export default function TransactionHistory({ onBack, hideHeader = false }) {
   const [transactions, setTransactions] = useState([])
+  const [offlineList, setOfflineList] = useState(getOfflineQueue())
+  const [isSyncingOffline, setIsSyncingOffline] = useState(false)
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [showPeriod, setShowPeriod] = useState(false)
@@ -14,6 +16,7 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
   const [selectedTrx, setSelectedTrx] = useState(null)
   const [detailTab, setDetailTab] = useState('pesanan')
   const [showShareModal, setShowShareModal] = useState(false)
+  const [modalConfig, setModalConfig] = useState(null)
 
   // Filters
   const [periodLabel, setPeriodLabel] = useState('Hari ini')
@@ -28,6 +31,11 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
 
   useEffect(() => {
     fetchTransactions()
+    const handleQueue = (e) => {
+      setOfflineList(e.detail?.queue || getOfflineQueue())
+    }
+    window.addEventListener('offline-queue-changed', handleQueue)
+    return () => window.removeEventListener('offline-queue-changed', handleQueue)
   }, [])
 
   const fetchTransactions = async () => {
@@ -95,23 +103,52 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
     setPeriodLabel(label)
   }
 
-  const handleRefund = async () => {
+  const handleRefund = () => {
     if (!selectedTrx) return
-    if (!window.confirm(`Apakah Anda yakin ingin melakukan REFUND untuk transaksi ${selectedTrx.orderNo}? Stok akan dikembalikan otomatis.`)) return
-
-    try {
-      const res = await fetchWithAuth(`/api/transactions/${selectedTrx.id_transaction}/refund`, { method: 'POST' })
-      if (res.ok) {
-        alert("Refund Berhasil!")
-        fetchTransactions()
-        setSelectedTrx(null)
-      } else {
-        const err = await res.json()
-        alert("Gagal Refund: " + err.error)
-      }
-    } catch (e) {
-      alert("Gagal memproses refund")
-    }
+    setModalConfig({
+      type: 'confirm',
+      title: 'Konfirmasi Refund Transaksi',
+      message: `Apakah Anda yakin ingin melakukan REFUND untuk transaksi ${selectedTrx.orderNo}? Stok produk akan dikembalikan secara otomatis.`,
+      confirmText: 'Ya, Refund',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        setModalConfig(null)
+        try {
+          const res = await fetchWithAuth(`/api/transactions/${selectedTrx.id_transaction}/refund`, { method: 'POST' })
+          if (res.ok) {
+            setModalConfig({
+              type: 'info',
+              title: 'Refund Berhasil',
+              message: 'Transaksi berhasil di-refund dan stok telah dikembalikan.',
+              confirmText: 'Selesai',
+              onConfirm: () => {
+                setModalConfig(null)
+                fetchTransactions()
+                setSelectedTrx(null)
+              }
+            })
+          } else {
+            const err = await res.json().catch(() => ({}))
+            setModalConfig({
+              type: 'danger',
+              title: 'Gagal Refund',
+              message: err.error || 'Terjadi kesalahan saat memproses refund transaksi.',
+              confirmText: 'Tutup',
+              onConfirm: () => setModalConfig(null)
+            })
+          }
+        } catch (e) {
+          setModalConfig({
+            type: 'danger',
+            title: 'Kesalahan Jaringan',
+            message: 'Gagal menghubungi server untuk memproses refund.',
+            confirmText: 'Tutup',
+            onConfirm: () => setModalConfig(null)
+          })
+        }
+      },
+      onCancel: () => setModalConfig(null)
+    })
   }
 
   // ─── Detail View ───
@@ -279,6 +316,7 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
             </div>
           )}
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     )
   }
@@ -309,6 +347,42 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
           <Search size={20} className="text-gray-400 shrink-0" />
         </div>
       </div>
+
+      {/* Offline Transactions Banner */}
+      {offlineList.length > 0 && (
+        <div className="mx-4 mt-3 mb-2 p-3.5 bg-amber-50 border border-amber-200/90 rounded-2xl flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <CloudOff size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-amber-900 leading-tight">
+                {offlineList.length} Transaksi Offline Menunggu Sinkronisasi
+              </p>
+              <p className="text-[11px] text-amber-700/80 truncate">Tersimpan aman di perangkat lokal</p>
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              setIsSyncingOffline(true)
+              try {
+                const res = await syncOfflineQueue(fetchWithAuth)
+                setOfflineList(getOfflineQueue())
+                if (res.syncedCount > 0) {
+                  fetchTransactions()
+                }
+              } finally {
+                setIsSyncingOffline(false)
+              }
+            }}
+            disabled={isSyncingOffline}
+            className="px-3 py-2 bg-[#001D3D] hover:bg-[#002d5e] active:scale-95 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50 transition-all"
+          >
+            <RefreshCw size={13} className={isSyncingOffline ? 'animate-spin' : ''} />
+            <span>{isSyncingOffline ? 'Sinkron...' : 'Sinkronkan'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Transactions List */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-20">
@@ -381,8 +455,8 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
 
       {/* ─── Period Bottom Sheet ─── */}
       {showPeriod && (
-        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end justify-center" onClick={() => setShowPeriod(false)}>
-          <div className="bg-white rounded-t-3xl w-full max-w-md p-6 space-y-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm animate-in fade-in" onClick={() => setShowPeriod(false)}>
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md p-6 space-y-4 shadow-2xl animate-in slide-in-from-bottom sm:zoom-in-95" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center">
               <h3 className="font-black text-base">Periode</h3>
               <button onClick={() => setShowPeriod(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={22} /></button>
@@ -423,8 +497,8 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
 
       {/* ─── Filter Bottom Sheet ─── */}
       {showFilter && (
-        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end justify-center" onClick={() => setShowFilter(false)}>
-          <div className="bg-white rounded-t-3xl w-full max-w-md p-6 space-y-5" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm animate-in fade-in" onClick={() => setShowFilter(false)}>
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom sm:zoom-in-95" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center">
               <h3 className="font-black text-base">Filter</h3>
               <button onClick={() => setShowFilter(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={22} /></button>
@@ -476,6 +550,8 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
           </div>
         </div>
       )}
+
+      {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
     </div>
   )
 }

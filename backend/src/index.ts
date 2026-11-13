@@ -169,23 +169,44 @@ app.post('/api/auth/login', async (req, res) => {
     }
   }
 
-  const token = jwt.sign({ id_user: user.id_user, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
+  const token = jwt.sign({ id_user: user.id_user, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
   res.json({ token, user: { id_user: user.id_user, username: user.username, role: user.role } });
 });
 
 // SETTINGS ENDPOINTS
-app.get('/api/settings', async (req, res) => {
+app.get('/api/settings', async (req: any, res: any) => {
   try {
     const settings = await prisma.setting.findMany();
     const config: any = {};
-    settings.forEach(s => config[s.key] = s.value);
+
+    // Check if requester is authenticated as admin
+    let isAdminUser = false;
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token) {
+      try {
+        const decoded: any = jwt.verify(token, JWT_SECRET);
+        if (decoded && decoded.role === 'admin') {
+          isAdminUser = true;
+        }
+      } catch (_) {}
+    }
+
+    const sensitiveKeys = ['telegram_bot_token', 'telegram_chat_id', 'discord_webhook_url'];
+
+    settings.forEach(s => {
+      if (!isAdminUser && sensitiveKeys.includes(s.key)) {
+        return; // do not expose bot tokens to non-admin
+      }
+      config[s.key] = s.value;
+    });
     res.json(config);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch settings' });
   }
 });
 
-app.post('/api/settings', authenticateToken, async (req: any, res: any) => {
+app.post('/api/settings', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { settings } = req.body; // { key: value }
   try {
     for (const [key, value] of Object.entries(settings)) {
@@ -216,7 +237,7 @@ app.get('/api/categories', async (req, res) => {
   }
 });
 
-app.put('/api/categories/reorder', authenticateToken, async (req, res) => {
+app.put('/api/categories/reorder', authenticateToken, isAdmin, async (req, res) => {
   const { reorders } = req.body; // Array of { id_category: number, order: number }
   if (!Array.isArray(reorders)) return res.status(400).json({ error: 'Invalid data' });
 
@@ -236,7 +257,7 @@ app.put('/api/categories/reorder', authenticateToken, async (req, res) => {
   }
 });
 
-app.post('/api/categories', authenticateToken, async (req, res) => {
+app.post('/api/categories', authenticateToken, isAdmin, async (req, res) => {
   const { name } = req.body;
   if (!name) return res.status(400).json({ error: 'Name is required' });
   try {
@@ -247,9 +268,7 @@ app.post('/api/categories', authenticateToken, async (req, res) => {
   }
 });
 
-
-
-app.put('/api/settings/:key', authenticateToken, async (req, res) => {
+app.put('/api/settings/:key', authenticateToken, isAdmin, async (req, res) => {
   const { key } = req.params;
   const { value } = req.body;
   try {
@@ -433,7 +452,7 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
   }
 });
 
-app.delete('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => {
+app.delete('/api/menus/:id_menu', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { id_menu } = req.params;
   try {
     const idInt = parseInt(id_menu);
@@ -456,6 +475,7 @@ app.post('/api/transactions', async (req, res) => {
     
     const transaction = await prisma.$transaction(async (tx) => {
       const queueNo = await getNextQueueNo(tx);
+
       const trans = await tx.transaction.create({
         data: {
           orderType: orderType || 'dine-in',
@@ -474,7 +494,7 @@ app.post('/api/transactions', async (req, res) => {
               id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
           }
-        } as any,
+        },
         include: { items: true }
       });
 
@@ -560,7 +580,10 @@ app.post('/api/transactions', async (req, res) => {
 });
 
 app.get('/api/transactions', authenticateToken, async (req, res) => {
-  const trans = await prisma.transaction.findMany({ include: { items: true }, orderBy: { createdAt: 'desc' } });
+  const trans = await prisma.transaction.findMany({
+    include: { items: true },
+    orderBy: { createdAt: 'desc' }
+  });
   res.json(trans);
 });
 
@@ -671,7 +694,7 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
 app.get('/api/reports/sales', authenticateToken, isAdmin, async (req, res) => {
   const transactions = await prisma.transaction.findMany({
     where: {
-      status: { notIn: ['refund', 'cancelled'] }
+      status: { notIn: ['refund', 'cancelled', 'open', 'pending'] }
     }
   });
   const totalSales = transactions.reduce((sum, t) => sum + t.totalAmount, 0);
@@ -679,6 +702,42 @@ app.get('/api/reports/sales', authenticateToken, isAdmin, async (req, res) => {
 });
 
 // ─── CUSTOMER ENDPOINTS ───────────────────────────────────────────────────────
+// Public customer register/upsert for Self-Order CRM (Write-only, protecting customer privacy)
+app.post('/api/public/customers', async (req, res) => {
+  const { name, phone, email, address, notes } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Nama pelanggan wajib diisi' });
+  try {
+    const trimmedPhone = phone ? String(phone).trim() : null;
+    if (trimmedPhone) {
+      const existing = await prisma.customer.findFirst({ where: { phone: trimmedPhone } });
+      if (existing) {
+        const updated = await prisma.customer.update({
+          where: { id_customer: existing.id_customer },
+          data: {
+            name: name.trim(),
+            email: email ? String(email).trim() : existing.email,
+            address: address ? String(address).trim() : existing.address,
+            notes: notes ? String(notes).trim() : existing.notes
+          }
+        });
+        return res.json(updated);
+      }
+    }
+    const customer = await prisma.customer.create({
+      data: {
+        name: name.trim(),
+        phone: trimmedPhone || null,
+        email: email ? String(email).trim() : null,
+        address: address ? String(address).trim() : null,
+        notes: notes ? String(notes).trim() : 'Member Self-Order QR'
+      }
+    });
+    res.json(customer);
+  } catch (error) {
+    res.status(500).json({ error: 'Gagal mendaftarkan data pelanggan ke CRM' });
+  }
+});
+
 app.get('/api/customers', authenticateToken, async (req, res) => {
   try {
     const customers = await prisma.customer.findMany({ orderBy: { createdAt: 'desc' } });
@@ -715,7 +774,7 @@ app.put('/api/customers/:id', authenticateToken, async (req: any, res: any) => {
   }
 });
 
-app.delete('/api/customers/:id', authenticateToken, async (req: any, res: any) => {
+app.delete('/api/customers/:id', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { id } = req.params;
   try {
     await prisma.customer.delete({ where: { id_customer: parseInt(id) } });
@@ -734,11 +793,15 @@ app.post('/api/online-order', async (req, res) => {
   try {
     const totalAmount = items.reduce((sum: number, i: any) => sum + (safeNum(i.price) * safeNum(i.quantity)), 0);
 
+    // Fetch existing menu IDs to avoid foreign key violations (P2003)
+    const existingMenuRecords = await prisma.menu.findMany({ select: { id_menu: true } });
+    const validMenuIds = new Set(existingMenuRecords.map(m => m.id_menu));
+
     // Save customer data (non-blocking) - Upsert logic to prevent duplication
     if (customerName) {
       (async () => {
         try {
-          if (customerPhone) {
+          if (customerPhone && customerPhone !== '-') {
             const existing = await prisma.customer.findFirst({ where: { phone: customerPhone } });
             if (existing) {
               await prisma.customer.update({
@@ -749,7 +812,7 @@ app.post('/api/online-order', async (req, res) => {
             }
           }
           await prisma.customer.create({
-            data: { name: customerName, phone: customerPhone || null, email: customerEmail || null, address: customerAddress || null, notes: 'Dari Toko Online' }
+            data: { name: customerName, phone: (customerPhone && customerPhone !== '-') ? customerPhone : null, email: customerEmail || null, address: customerAddress || null, notes: 'Dari Toko Online' }
           });
         } catch (e) {}
       })();
@@ -773,7 +836,7 @@ app.post('/api/online-order', async (req, res) => {
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
               notes: item.notes || null,
-              id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
+              id_menu: (item.id_menu && validMenuIds.has(parseInt(item.id_menu))) ? parseInt(item.id_menu) : undefined
             }))
           }
         } as any,
@@ -891,6 +954,243 @@ app.get('/api/online-order/:orderNo', async (req, res) => {
   }
 });
 
+// ─── OPEN BILL ENDPOINTS (BAYAR NANTI) ────────────────────────────────────────
+// 1. Get all active open bills
+app.get('/api/open-bills', authenticateToken, async (req, res) => {
+  try {
+    const bills = await prisma.transaction.findMany({
+      where: { status: 'open' },
+      include: { items: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(bills);
+  } catch (error) {
+    console.error('Failed to fetch open bills:', error);
+    res.status(500).json({ error: 'Gagal memuat daftar open bill' });
+  }
+});
+
+// 2. Create new open bill
+app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
+  const { orderType, totalAmount, items, cashierName, notes, customerName } = req.body;
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Item pesanan tidak boleh kosong' });
+  }
+
+  try {
+    const transaction = await prisma.$transaction(async (tx) => {
+      const queueNo = await getNextQueueNo(tx);
+
+      const trans = await tx.transaction.create({
+        data: {
+          orderType: orderType || 'Makan di tempat',
+          paymentType: 'OPEN_BILL',
+          totalAmount: safeNum(totalAmount),
+          cashierName: cashierName || (req.user?.username || 'Kasir'),
+          customerName: customerName || 'Umum / Guest',
+          status: 'open',
+          notes: notes || '',
+          queueNo,
+          items: {
+            create: items.map((item: any) => ({
+              menuName: item.name || item.menuName,
+              quantity: Math.round(safeNum(item.quantity)),
+              price: safeNum(item.price),
+              notes: item.notes || null,
+              id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
+            }))
+          }
+        },
+        include: { items: true }
+      });
+
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yy = String(now.getFullYear()).slice(-2);
+      const orderNo = `BILL-${dd}${mm}${yy}${trans.id_transaction}`;
+
+      return await tx.transaction.update({
+        where: { id_transaction: trans.id_transaction },
+        data: { orderNo },
+        include: { items: true }
+      });
+    });
+
+    res.json(transaction);
+  } catch (error: any) {
+    console.error('Failed to create open bill:', error);
+    res.status(500).json({ error: error.message || 'Gagal membuat open bill' });
+  }
+});
+
+// 3. Update existing open bill (add/edit items, notes, customerName)
+app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  const { items, totalAmount, notes, customerName, orderType } = req.body;
+  try {
+    const billId = parseInt(id);
+    if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
+
+    const existing = await prisma.transaction.findUnique({ where: { id_transaction: billId } });
+    if (!existing || existing.status !== 'open') {
+      return res.status(404).json({ error: 'Open bill tidak ditemukan atau sudah ditutup' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (items && Array.isArray(items)) {
+        await tx.transactionItem.deleteMany({ where: { id_transaction: billId } });
+        return await tx.transaction.update({
+          where: { id_transaction: billId },
+          data: {
+            totalAmount: safeNum(totalAmount),
+            notes: notes !== undefined ? notes : existing.notes,
+            customerName: customerName || existing.customerName,
+            orderType: orderType || existing.orderType,
+            items: {
+              create: items.map((item: any) => ({
+                menuName: item.name || item.menuName,
+                quantity: Math.round(safeNum(item.quantity)),
+                price: safeNum(item.price),
+                notes: item.notes || null,
+                id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
+              }))
+            }
+          },
+          include: { items: true }
+        });
+      } else {
+        return await tx.transaction.update({
+          where: { id_transaction: billId },
+          data: {
+            notes: notes !== undefined ? notes : existing.notes,
+            customerName: customerName || existing.customerName,
+            orderType: orderType || existing.orderType
+          },
+          include: { items: true }
+        });
+      }
+    });
+
+    res.json(updated);
+  } catch (error: any) {
+    console.error('Failed to update open bill:', error);
+    res.status(500).json({ error: error.message || 'Gagal memperbarui open bill' });
+  }
+});
+
+// 4. Settle / Pay an open bill
+app.post('/api/open-bills/:id/pay', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  const { paymentType } = req.body;
+  try {
+    const billId = parseInt(id);
+    if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
+
+    const existing = await prisma.transaction.findUnique({
+      where: { id_transaction: billId },
+      include: { items: true }
+    });
+
+    if (!existing || existing.status !== 'open') {
+      return res.status(404).json({ error: 'Open bill tidak ditemukan atau sudah lunas' });
+    }
+
+    let alertsToSend: any[] = [];
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yy = String(now.getFullYear()).slice(-2);
+      const orderNo = `TRX-${dd}${mm}${yy}${existing.id_transaction}`;
+
+      const trans = await tx.transaction.update({
+        where: { id_transaction: billId },
+        data: {
+          status: 'completed',
+          paymentType: paymentType || 'CASH',
+          orderNo
+        },
+        include: { items: true }
+      });
+
+      // Reduce stock for tracked items
+      for (const item of existing.items) {
+        let menu = null;
+        if (item.id_menu) {
+          menu = await tx.menu.findUnique({ where: { id_menu: item.id_menu } });
+        }
+        if (!menu) {
+          menu = await tx.menu.findFirst({ where: { name: item.menuName } });
+        }
+        if (menu && menu.trackStock) {
+          const qty = Math.round(safeNum(item.quantity));
+          const updatedMenu = await tx.menu.update({
+            where: { id_menu: menu.id_menu },
+            data: { stock: { decrement: qty } }
+          });
+          const newStock = updatedMenu.stock;
+          await tx.stockLog.create({
+            data: {
+              id_menu: menu.id_menu,
+              type: 'Penjualan',
+              amount: qty,
+              resultStock: newStock,
+              notes: `Pelunasan Bill #${orderNo}`
+            }
+          });
+
+          const limit = menu.minStock > 0 ? menu.minStock : 5;
+          if (newStock <= 0) {
+            alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'out' });
+          } else if (newStock <= limit) {
+            alertsToSend.push({ id_menu: menu.id_menu, name: menu.name, stock: newStock, type: 'low' });
+          }
+        }
+      }
+
+      return trans;
+    });
+
+    if (alertsToSend.length > 0) {
+      await Promise.allSettled(alertsToSend.map(alert => {
+        if (alert.type === 'out') {
+          return notificationService.sendOutOfStockAlert(alert.id_menu, alert.name, alert.stock);
+        } else {
+          return notificationService.sendLowStockAlert(alert.id_menu, alert.name, alert.stock);
+        }
+      }));
+    }
+
+    res.json(updated);
+  } catch (error: any) {
+    console.error('Failed to settle open bill:', error);
+    res.status(500).json({ error: error.message || 'Gagal melunasi open bill' });
+  }
+});
+
+// 5. Cancel / Delete an open bill
+app.delete('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => {
+  const { id } = req.params;
+  try {
+    const billId = parseInt(id);
+    if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
+
+    const existing = await prisma.transaction.findUnique({ where: { id_transaction: billId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Open bill tidak ditemukan' });
+    }
+
+    await prisma.transactionItem.deleteMany({ where: { id_transaction: billId } });
+    await prisma.transaction.delete({ where: { id_transaction: billId } });
+    res.json({ message: 'Open bill berhasil dibatalkan' });
+  } catch (error: any) {
+    console.error('Failed to cancel open bill:', error);
+    res.status(500).json({ error: error.message || 'Gagal membatalkan open bill' });
+  }
+});
+
 // ─── USER CRUD ENDPOINTS (ADMIN ONLY) ────────────────────────────────────────
 app.get('/api/users', authenticateToken, isAdmin, async (req, res) => {
   try {
@@ -906,36 +1206,89 @@ app.get('/api/users', authenticateToken, isAdmin, async (req, res) => {
 
 app.post('/api/users', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { username, password, role } = req.body;
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username dan password wajib diisi' });
+  }
+
+  const cleanUsername = String(username).trim();
+  if (cleanUsername.length < 3) {
+    return res.status(400).json({ error: 'Username minimal 3 karakter' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Password minimal 6 karakter' });
+  }
+  const cleanRole = role === 'admin' ? 'admin' : 'cashier';
+
   try {
-    const existing = await prisma.user.findUnique({ where: { username } });
-    if (existing) return res.status(400).json({ error: 'Username already exists' });
+    const existing = await prisma.user.findUnique({ where: { username: cleanUsername } });
+    if (existing) {
+      return res.status(400).json({ error: 'Username sudah digunakan, silakan pilih username lain' });
+    }
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
-      data: { username, password: hashedPassword, role: role || 'cashier' }
+      data: { username: cleanUsername, password: hashedPassword, role: cleanRole },
+      select: { id_user: true, username: true, role: true, createdAt: true, updatedAt: true }
     });
-    res.json({ id_user: user.id_user, username: user.username, role: user.role });
+    res.json(user);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create user' });
+    console.error('Failed to create user:', error);
+    res.status(500).json({ error: 'Gagal membuat akun pengguna' });
   }
 });
 
 app.put('/api/users/:id', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { id } = req.params;
   const { username, password, role } = req.body;
+  const userId = parseInt(id);
+  if (isNaN(userId)) return res.status(400).json({ error: 'ID tidak valid' });
+
   try {
+    const targetUser = await prisma.user.findUnique({ where: { id_user: userId } });
+    if (!targetUser) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+
     const data: any = {};
-    if (username) data.username = username;
-    if (role) data.role = role;
-    if (password) data.password = await bcrypt.hash(password, 10);
-    const user = await prisma.user.update({
-      where: { id_user: parseInt(id) },
+
+    // 1. Username handling
+    if (username && username.trim() !== targetUser.username) {
+      const cleanUsername = username.trim();
+      if (cleanUsername.length < 3) {
+        return res.status(400).json({ error: 'Username minimal 3 karakter' });
+      }
+      const existing = await prisma.user.findUnique({ where: { username: cleanUsername } });
+      if (existing) {
+        return res.status(400).json({ error: 'Username sudah digunakan oleh akun lain' });
+      }
+      data.username = cleanUsername;
+    }
+
+    // 2. Role handling with last-admin demote protection
+    if (role && (role === 'admin' || role === 'cashier')) {
+      if (targetUser.role === 'admin' && role === 'cashier') {
+        const adminCount = await prisma.user.count({ where: { role: 'admin' } });
+        if (adminCount <= 1) {
+          return res.status(400).json({ error: 'Tidak dapat mengubah role admin terakhir menjadi kasir' });
+        }
+      }
+      data.role = role;
+    }
+
+    // 3. Password handling
+    if (password && String(password).trim() !== '') {
+      if (String(password).length < 6) {
+        return res.status(400).json({ error: 'Password baru minimal 6 karakter' });
+      }
+      data.password = await bcrypt.hash(password, 10);
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id_user: userId },
       data,
       select: { id_user: true, username: true, role: true, createdAt: true, updatedAt: true }
     });
-    res.json(user);
+    res.json(updatedUser);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update user' });
+    console.error('Failed to update user:', error);
+    res.status(500).json({ error: 'Gagal memperbarui akun pengguna' });
   }
 });
 
@@ -943,17 +1296,28 @@ app.delete('/api/users/:id', authenticateToken, isAdmin, async (req: any, res: a
   const { id } = req.params;
   try {
     const userId = parseInt(id);
-    // Prevent deleting the last admin
+    if (isNaN(userId)) return res.status(400).json({ error: 'ID tidak valid' });
+
     const user = await prisma.user.findUnique({ where: { id_user: userId } });
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+
+    // Prevent deleting the last admin
     if (user.role === 'admin') {
       const adminCount = await prisma.user.count({ where: { role: 'admin' } });
-      if (adminCount <= 1) return res.status(400).json({ error: 'Tidak bisa menghapus admin terakhir' });
+      if (adminCount <= 1) {
+        return res.status(400).json({ error: 'Tidak bisa menghapus akun admin terakhir' });
+      }
     }
+
+    // Prevent deleting own current logged-in account
+    if (req.user && req.user.id_user === userId) {
+      return res.status(400).json({ error: 'Anda tidak bisa menghapus akun yang sedang Anda gunakan saat ini' });
+    }
+
     await prisma.user.delete({ where: { id_user: userId } });
-    res.json({ message: 'User deleted' });
+    res.json({ message: 'Akun berhasil dihapus' });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete user' });
+    res.status(500).json({ error: 'Gagal menghapus akun pengguna' });
   }
 });
 
@@ -984,7 +1348,7 @@ app.post('/api/expenses', authenticateToken, async (req: any, res: any) => {
   }
 });
 
-app.delete('/api/expenses/:id', authenticateToken, async (req: any, res: any) => {
+app.delete('/api/expenses/:id', authenticateToken, isAdmin, async (req: any, res: any) => {
   const { id } = req.params;
   try {
     await prisma.expense.delete({ where: { id_expense: parseInt(id) } });

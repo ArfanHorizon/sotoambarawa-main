@@ -99,7 +99,6 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   const [receivedAmount, setReceivedAmount] = useState('0')
   const [selectedProvider, setSelectedProvider] = useState(null)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
 
   const received = parseInt(receivedAmount) || 0
   const change = Math.max(0, received - totalAmount)
@@ -116,12 +115,8 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
     setReceivedAmount(prev => prev.length > 1 ? prev.slice(0, -1) : '0')
   }
 
-  const handleLanjut = () => {
-    setShowConfirm(true)
-  }
-
-  const handleConfirmPay = async () => {
-    setShowConfirm(false)
+  const handlePay = async () => {
+    if (isProcessing) return
     setIsProcessing(true)
     const method = activeTab === 'tunai' ? 'CASH' : (selectedProvider?.name || 'NON-CASH')
     
@@ -147,11 +142,13 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
   return (
     <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans">
       {/* Header */}
-      <header className="flex items-center gap-3 px-5 py-3.5 bg-white border-b border-gray-200/60 shrink-0 safe-top">
-        <button onClick={onBack} className="p-1.5 hover:bg-gray-100 rounded-full transition-colors -ml-1.5" aria-label="Kembali">
-          <ChevronLeft size={22} strokeWidth={2.5} />
-        </button>
-        <h1 className="font-black text-base tracking-tight">Metode Pembayaran</h1>
+      <header className="shrink-0 bg-white border-b border-gray-200/60 pt-[env(safe-area-inset-top,0px)]">
+        <div className="h-14 sm:h-16 px-4 flex items-center gap-2">
+          <button onClick={onBack} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-full transition-colors text-gray-700 -ml-2" aria-label="Kembali">
+            <ChevronLeft size={22} strokeWidth={2.5} />
+          </button>
+          <h1 className="font-black text-base sm:text-lg tracking-tight leading-normal py-0.5 text-gray-900 select-none">Metode Pembayaran</h1>
+        </div>
       </header>
 
       {/* Total Bill Card */}
@@ -233,7 +230,7 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
                   {[4, 5, 6].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
                   {[7, 8, 9].map(n => <NumBtn key={n} label={n} onClick={() => handlePress(String(n))} />)}
                   <button
-                    onClick={handleLanjut}
+                    onClick={handlePay}
                     disabled={!isEnough || isProcessing}
                     className={`row-span-2 font-black text-xs sm:text-sm tracking-widest transition-all flex items-center justify-center gap-1.5 rounded-none ${
                       isEnough && !isProcessing
@@ -308,7 +305,7 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
         <div className="shrink-0 px-4 py-3 bg-white border-t border-gray-200/60 safe-bottom">
           <div className="max-w-2xl mx-auto">
             <button
-              onClick={handleLanjut}
+              onClick={handlePay}
               disabled={!selectedProvider || isProcessing}
               className={`w-full flex justify-center items-center gap-2 py-4 rounded-2xl font-black text-sm tracking-wider transition-all active:scale-[0.98] ${
                 selectedProvider && !isProcessing
@@ -318,54 +315,6 @@ export default function PaymentMethod({ totalAmount, onBack, onSuccess }) {
             >
               {selectedProvider ? `Bayar via ${selectedProvider.name}` : 'Pilih Metode Pembayaran'}
             </button>
-          </div>
-        </div>
-      )}
-      {/* Confirmation Modal */}
-      {showConfirm && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 bg-gray-900/40 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden animate-in zoom-in-95 border border-gray-100">
-            <div className="p-6 text-center">
-              <div className="w-14 h-14 bg-blue-50/80 rounded-full flex items-center justify-center mx-auto mb-4 text-[#001D3D] shadow-sm">
-                <CheckCircle2 size={28} />
-              </div>
-              <h3 className="text-[17px] font-black text-gray-900 mb-2">Pesanan Sudah Sesuai?</h3>
-              <p className="text-[13px] text-gray-500 mb-5 leading-relaxed">
-                Pastikan tagihan dan uang diterima sudah benar sebelum mengirim data pembayaran.
-              </p>
-              
-              <div className="bg-gray-50/80 rounded-2xl p-4 text-left space-y-3 mb-6 text-sm border border-gray-100/60">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-500 font-medium">Total Tagihan</span>
-                  <span className="font-black text-base text-gray-900">Rp{totalAmount.toLocaleString('id-ID')}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-500 font-medium">Metode</span>
-                  <span className="font-bold text-[#001D3D]">{activeTab === 'tunai' ? 'Tunai' : selectedProvider?.name}</span>
-                </div>
-                {activeTab === 'tunai' && (
-                  <div className="flex justify-between items-center text-emerald-600 font-black border-t border-gray-200/60 pt-3 mt-3">
-                    <span>Kembalian</span>
-                    <span className="text-base">Rp{change.toLocaleString('id-ID')}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex gap-3">
-                <button 
-                  onClick={() => setShowConfirm(false)}
-                  className="flex-1 py-3.5 bg-gray-100 text-gray-600 font-bold rounded-xl hover:bg-gray-200 active:scale-95 transition-all text-[13px]"
-                >
-                  Periksa Lagi
-                </button>
-                <button 
-                  onClick={handleConfirmPay}
-                  className="flex-1 py-3.5 bg-[#001D3D] text-white font-bold rounded-xl hover:bg-[#002d5e] active:scale-95 transition-all shadow-md shadow-blue-900/20 text-[13px]"
-                >
-                  Ya, Lanjutkan
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}

@@ -15,6 +15,28 @@ export default defineConfig(({ mode }) => {
         VitePWA({
           registerType: 'autoUpdate',
           devOptions: { enabled: true },
+          workbox: {
+            globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+            runtimeCaching: [
+              {
+                urlPattern: ({ url }) => url.pathname.startsWith('/api/menus') || url.pathname.startsWith('/api/categories'),
+                handler: 'NetworkFirst',
+                options: {
+                  cacheName: 'admin-menu-cache',
+                  expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 7 },
+                  networkTimeoutSeconds: 3
+                }
+              },
+              {
+                urlPattern: ({ request, url }) => request.destination === 'image' || url.pathname.match(/\.(png|jpg|jpeg|svg|webp|gif)$/i),
+                handler: 'StaleWhileRevalidate',
+                options: {
+                  cacheName: 'admin-images-cache',
+                  expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 }
+                }
+              }
+            ]
+          },
           manifest: {
             name: 'Admin Dasbor Soto Ambarawa',
             short_name: 'Admin Soto',

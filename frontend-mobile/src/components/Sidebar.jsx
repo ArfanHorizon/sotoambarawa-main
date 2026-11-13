@@ -2,6 +2,7 @@ import {
   X,
   ChevronRight,
   Calculator,
+  ReceiptText,
   FileText,
   SlidersHorizontal,
   Store,
@@ -13,7 +14,16 @@ import {
   LogOut
 } from 'lucide-react'
 
-export default function Sidebar({ isOpen, onClose, onNavigate, currentView, onlineOrderCount = 0, onLogout, username }) {
+export default function Sidebar({ 
+  isOpen, 
+  onClose, 
+  onNavigate, 
+  currentView, 
+  onlineOrderCount = 0, 
+  openBillCount = 0, 
+  onLogout, 
+  username
+}) {
   const handleNav = (view) => {
     if (onNavigate) onNavigate(view)
     onClose()
@@ -73,6 +83,13 @@ export default function Sidebar({ isOpen, onClose, onNavigate, currentView, onli
         <div className="flex-1 overflow-y-auto py-2 no-scrollbar">
           <nav className="flex flex-col">
             <MenuItem icon={<Calculator />} label="Kasir" active={currentView === 'main'} onClick={() => handleNav('main')} />
+            <MenuItem 
+              icon={<ReceiptText />} 
+              label="Open Bill (Bayar Nanti)" 
+              active={currentView === 'open-bills'} 
+              badge={openBillCount > 0 && <span className="bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full">{openBillCount}</span>}
+              onClick={() => handleNav('open-bills')} 
+            />
             <MenuItem icon={<FileText />} label="Riwayat Transaksi" active={currentView === 'history'} onClick={() => handleNav('history')} />
             <MenuItem icon={<SlidersHorizontal />} label="Kelola Produk" active={currentView === 'products'} onClick={() => handleNav('products')} />
             <MenuItem icon={<Store />} label="Kelola Toko" active={currentView === 'store'} onClick={() => handleNav('store')} />

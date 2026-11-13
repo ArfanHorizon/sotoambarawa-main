@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package, Layers, Sparkles } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import UIModal from '../components/UIModal'
 
 export default function AddProduct({ onBack, categories, onRefreshCategories, initialData, hideHeader = false }) {
   const isEdit = !!initialData;
   const [activeTab, setActiveTab] = useState('informasi');
   const [loading, setLoading] = useState(false);
+  const [modalConfig, setModalConfig] = useState(null);
   
   // UI States
   const [view, setView] = useState('form'); 
@@ -153,30 +155,40 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
   const finalStockPreview = calculateFinalStock();
 
+  const showWarn = (message) => {
+    setModalConfig({
+      type: 'warning',
+      title: 'Validasi Produk',
+      message,
+      confirmText: 'Mengerti',
+      onConfirm: () => setModalConfig(null)
+    });
+  };
+
   const handleSaveProduct = async () => {
     if (!name) {
-      alert("Nama produk harus diisi!");
+      showWarn("Nama produk harus diisi!");
       return;
     }
 
     if (hasVariants) {
       if (variants.length === 0) {
-        alert("Tambahkan minimal 1 varian menu!");
+        showWarn("Tambahkan minimal 1 varian menu!");
         return;
       }
       for (const v of variants) {
         if (!v.name || !v.name.trim()) {
-          alert("Nama setiap varian harus diisi!");
+          showWarn("Nama setiap varian harus diisi!");
           return;
         }
         if (!v.price && !v.priceDineIn) {
-          alert(`Harga untuk varian "${v.name}" harus diisi!`);
+          showWarn(`Harga untuk varian "${v.name}" harus diisi!`);
           return;
         }
       }
     } else {
       if (!price && !showMultiPrice) {
-        alert("Harga produk harus diisi!");
+        showWarn("Harga produk harus diisi!");
         return;
       }
     }
@@ -236,23 +248,65 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         onBack();
       } else {
         const errorData = await res.json().catch(() => ({}));
-        alert(`Gagal menyimpan: ${errorData.error || 'Server error'}`);
+        setModalConfig({
+          type: 'danger',
+          title: 'Gagal Menyimpan',
+          message: errorData.error || 'Server menolak penyimpanan produk.',
+          confirmText: 'Tutup',
+          onConfirm: () => setModalConfig(null)
+        });
       }
     } catch (err) {
-      alert("Terjadi kesalahan jaringan.");
+      setModalConfig({
+        type: 'danger',
+        title: 'Kesalahan Jaringan',
+        message: 'Gagal menghubungi server.',
+        confirmText: 'Tutup',
+        onConfirm: () => setModalConfig(null)
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeleteProduct = async () => {
-    if (!window.confirm("Apakah Anda yakin ingin menghapus produk ini?")) return;
-    setLoading(true);
-    try {
-      const res = await fetchWithAuth(`/api/menus/${initialData.id_menu}`, { method: 'DELETE' });
-      if (res.ok) onBack();
-    } catch (e) { alert("Gagal menghapus produk."); }
-    finally { setLoading(false); }
+  const handleDeleteProduct = () => {
+    setModalConfig({
+      type: 'confirm',
+      title: 'Hapus Produk',
+      message: `Apakah Anda yakin ingin menghapus produk "${name}"?`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        setModalConfig(null);
+        setLoading(true);
+        try {
+          const res = await fetchWithAuth(`/api/menus/${initialData.id_menu}`, { method: 'DELETE' });
+          if (res.ok) {
+            localStorage.removeItem('menusCache');
+            onBack();
+          } else {
+            setModalConfig({
+              type: 'danger',
+              title: 'Gagal Menghapus',
+              message: 'Tidak dapat menghapus produk.',
+              confirmText: 'Tutup',
+              onConfirm: () => setModalConfig(null)
+            });
+          }
+        } catch (e) {
+          setModalConfig({
+            type: 'danger',
+            title: 'Kesalahan Jaringan',
+            message: 'Gagal menghubungi server.',
+            confirmText: 'Tutup',
+            onConfirm: () => setModalConfig(null)
+          });
+        } finally {
+          setLoading(false);
+        }
+      },
+      onCancel: () => setModalConfig(null)
+    });
   };
 
   const handleSaveCategory = async () => {
@@ -266,14 +320,30 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         setNewCatName('');
         onRefreshCategories();
         setView('select-category');
+      } else {
+        setModalConfig({
+          type: 'danger',
+          title: 'Gagal Membuat Kategori',
+          message: 'Server menolak pembuatan kategori baru.',
+          confirmText: 'Tutup',
+          onConfirm: () => setModalConfig(null)
+        });
       }
-    } catch (e) { alert("Gagal membuat kategori"); }
+    } catch (e) {
+      setModalConfig({
+        type: 'danger',
+        title: 'Kesalahan Jaringan',
+        message: 'Gagal menghubungi server.',
+        confirmText: 'Tutup',
+        onConfirm: () => setModalConfig(null)
+      });
+    }
   };
 
   if (view === 'select-category') {
     const filteredCats = categories.filter(c => c.name.toLowerCase().includes(categorySearch.toLowerCase()));
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-2xl relative">
         <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
           <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
             <ChevronLeft size={22} strokeWidth={2.5} />
@@ -317,31 +387,32 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
              + Tambah Kategori Baru
            </button>
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     );
   }
 
   if (view === 'create-category') {
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-2xl relative">
         <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
           <button onClick={() => setView('select-category')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
             <ChevronLeft size={22} strokeWidth={2.5} />
           </button>
           <h1 className="font-black text-lg tracking-tight ml-2">Buat Kategori</h1>
         </header>
-        <div className="p-8 space-y-8">
-           <div className="w-20 h-20 bg-blue-50 rounded-[2rem] flex items-center justify-center mx-auto mb-6">
-              <Tag size={40} className="text-[#001D3D]" />
+        <div className="p-6 sm:p-8 space-y-6 sm:space-y-8">
+           <div className="w-16 h-16 sm:w-20 sm:h-20 bg-blue-50 rounded-2xl sm:rounded-[2rem] flex items-center justify-center mx-auto mb-4">
+              <Tag size={36} className="text-[#001D3D]" />
            </div>
-           <div className="text-center mb-8">
-             <h2 className="font-black text-2xl text-gray-900 tracking-tight">Kategori Baru</h2>
-             <p className="text-sm text-gray-400 mt-2 font-medium leading-relaxed">Berikan nama yang unik untuk kategori menu baru Anda.</p>
+           <div className="text-center mb-6">
+             <h2 className="font-black text-xl sm:text-2xl text-gray-900 tracking-tight">Kategori Baru</h2>
+             <p className="text-xs sm:text-sm text-gray-400 mt-1.5 font-medium leading-relaxed">Berikan nama yang unik untuk kategori menu baru Anda.</p>
            </div>
            <div>
               <label className="block text-[10px] text-gray-400 mb-2 font-black uppercase tracking-widest px-1">Nama Kategori</label>
               <input autoFocus type="text" value={newCatName} onChange={(e) => setNewCatName(e.target.value)}
-                placeholder="Contoh: Minuman Segar" className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-5 text-sm font-bold outline-none focus:bg-white focus:border-[#001D3D] transition-all text-center"
+                placeholder="Contoh: Minuman Segar" className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 sm:p-5 text-sm font-bold outline-none focus:bg-white focus:border-[#001D3D] transition-all text-center"
               />
            </div>
         </div>
@@ -350,6 +421,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
              SIMPAN KATEGORI
            </button>
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     );
   }
@@ -357,7 +429,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   if (view === 'select-adjustment') {
     const types = ['Penambahan Stok', 'Pengurangan Stok', 'Hitung Ulang Stok'];
     return (
-      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+      <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-2xl relative">
         <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
           <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
             <ChevronLeft size={22} strokeWidth={2.5} />
@@ -374,13 +446,14 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
             </button>
           ))}
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     );
   }
 
   if (view === 'view-history') {
     return (
-      <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans mx-auto max-w-md relative">
+      <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans mx-auto max-w-2xl relative">
         <header className="flex items-center px-5 py-4 bg-white border-b border-gray-100 shrink-0">
           <button onClick={() => setView('form')} className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors">
             <ChevronLeft size={22} strokeWidth={2.5} />
@@ -424,12 +497,13 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
              ))
           )}
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-md relative">
+    <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans mx-auto max-w-2xl relative">
       {/* Header */}
       {!hideHeader && (
         <header className="flex items-center px-5 py-4 bg-white border-b border-gray-200/50 shrink-0">
@@ -803,6 +877,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
           {loading ? 'MENYIMPAN...' : (isEdit ? 'PERBARUI PRODUK' : 'SIMPAN PRODUK')}
         </button>
       </div>
+      {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
     </div>
   );
 }

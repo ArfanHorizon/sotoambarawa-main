@@ -3,6 +3,7 @@ import { ChevronLeft, CheckCircle, CheckCircle2, XCircle, User, RefreshCw, Packa
 import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptModal'
 import { createPortal } from 'react-dom'
 import { fetchWithAuth, API } from '../utils/api'
+import UIModal from '../components/UIModal'
 
 // ─── Payment logos (same as PaymentMethod.jsx) ───
 function LogoQRIS(){return<div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl"><QrCode size={22} className="text-white"/></div>}
@@ -28,6 +29,7 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
   const [receivedAmount, setReceivedAmount] = useState('0')
   const [selectedProvider, setSelectedProvider] = useState(null)
   const [showShareModal, setShowShareModal] = useState(false)
+  const [modalConfig, setModalConfig] = useState(null)
   const pollRef = useRef(null)
 
   useEffect(() => {
@@ -61,8 +63,24 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
         } else {
           fetchOrders(); setSelectedOrder(null)
         }
+      } else {
+        setModalConfig({
+          type: 'danger',
+          title: 'Gagal Mengubah Status',
+          message: 'Server menolak perubahan status pesanan ini.',
+          confirmText: 'Tutup',
+          onConfirm: () => setModalConfig(null)
+        })
       }
-    } catch(e) { alert('Gagal mengubah status') }
+    } catch(e) {
+      setModalConfig({
+        type: 'danger',
+        title: 'Kesalahan Jaringan',
+        message: 'Tidak dapat menghubungi server untuk memperbarui pesanan.',
+        confirmText: 'Tutup',
+        onConfirm: () => setModalConfig(null)
+      })
+    }
   }
 
   const fmt = d => new Date(d).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})
@@ -254,55 +272,60 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
           </div>
           <StatusBadge status={selectedOrder.status}/>
         </header>
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          <div className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center"><User size={18} className="text-blue-500"/></div>
-            <div>
-              <p className="font-bold text-sm">{selectedOrder.customerName||'Pelanggan'}</p>
-              <p className="text-xs text-gray-400 flex items-center gap-1">
-                {selectedOrder.orderType==='Bawa pulang'?<ShoppingBag size={12}/>:<UtensilsCrossed size={12}/>}
-                {selectedOrder.orderType||'Contactless'}
-              </p>
-            </div>
-          </div>
-          {selectedOrder.notes && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-              <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-1">Catatan Pelanggan</p>
-              <p className="text-sm text-amber-800 italic">"{selectedOrder.notes}"</p>
-            </div>
-          )}
-          <div className="bg-white rounded-xl border border-gray-100 p-4">
-            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Pesanan</p>
-            {(selectedOrder.items||[]).map((it,i)=>(
-              <div key={i} className="flex justify-between py-2 text-sm">
-                <span className="text-gray-700">{it.quantity}x {it.menuName}</span>
-                <span className="font-bold">Rp{(it.price*it.quantity).toLocaleString('id-ID')}</span>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          <div className="max-w-2xl mx-auto w-full space-y-4">
+            <div className="bg-white rounded-xl border border-gray-100 p-4 flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center"><User size={18} className="text-blue-500"/></div>
+              <div>
+                <p className="font-bold text-sm">{selectedOrder.customerName||'Pelanggan'}</p>
+                <p className="text-xs text-gray-400 flex items-center gap-1">
+                  {selectedOrder.orderType==='Bawa pulang'?<ShoppingBag size={12}/>:<UtensilsCrossed size={12}/>}
+                  {selectedOrder.orderType||'Contactless'}
+                </p>
               </div>
-            ))}
-            <div className="border-t border-gray-100 mt-2 pt-3 flex justify-between">
-              <span className="font-black">Total</span>
-              <span className="font-black text-lg">Rp{selectedOrder.totalAmount.toLocaleString('id-ID')}</span>
+            </div>
+            {selectedOrder.notes && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-1">Catatan Pelanggan</p>
+                <p className="text-sm text-amber-800 italic">"{selectedOrder.notes}"</p>
+              </div>
+            )}
+            <div className="bg-white rounded-xl border border-gray-100 p-4">
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Pesanan</p>
+              {(selectedOrder.items||[]).map((it,i)=>(
+                <div key={i} className="flex justify-between py-2 text-sm">
+                  <span className="text-gray-700">{it.quantity}x {it.menuName}</span>
+                  <span className="font-bold">Rp{(it.price*it.quantity).toLocaleString('id-ID')}</span>
+                </div>
+              ))}
+              <div className="border-t border-gray-100 mt-2 pt-3 flex justify-between">
+                <span className="font-black">Total</span>
+                <span className="font-black text-lg">Rp{selectedOrder.totalAmount.toLocaleString('id-ID')}</span>
+              </div>
             </div>
           </div>
         </div>
         <div className="shrink-0 px-5 py-4 bg-white border-t border-gray-200/60 space-y-2.5">
-          {selectedOrder.status==='pending' && (<>
-            <button onClick={()=>updateStatus(selectedOrder.id_transaction,'confirmed')}
-              className="w-full py-4 bg-[#001D3D] text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-              <CheckCircle size={16}/> Konfirmasi Pesanan
-            </button>
-            <button onClick={()=>updateStatus(selectedOrder.id_transaction,'cancelled')}
-              className="w-full py-3 border-2 border-red-200 text-red-500 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-              <XCircle size={16}/> Tolak Pesanan
-            </button>
-          </>)}
-          {selectedOrder.status==='confirmed' && (
-            <button onClick={()=>{setShowPayment(true);setReceivedAmount('0');setSelectedProvider(null);setActivePayTab('tunai')}}
-              className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-              <CreditCard size={16}/> Proses Pembayaran
-            </button>
-          )}
+          <div className="max-w-2xl mx-auto w-full space-y-2.5">
+            {selectedOrder.status==='pending' && (<>
+              <button onClick={()=>updateStatus(selectedOrder.id_transaction,'confirmed')}
+                className="w-full py-4 bg-[#001D3D] text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+                <CheckCircle size={16}/> Konfirmasi Pesanan
+              </button>
+              <button onClick={()=>updateStatus(selectedOrder.id_transaction,'cancelled')}
+                className="w-full py-3 border-2 border-red-200 text-red-500 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+                <XCircle size={16}/> Tolak Pesanan
+              </button>
+            </>)}
+            {selectedOrder.status==='confirmed' && (
+              <button onClick={()=>{setShowPayment(true);setReceivedAmount('0');setSelectedProvider(null);setActivePayTab('tunai')}}
+                className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+                <CreditCard size={16}/> Proses Pembayaran
+              </button>
+            )}
+          </div>
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     )
   }
@@ -328,34 +351,37 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
         </div>
       )}
       <div className="flex-1 overflow-y-auto px-4 pb-6">
-        {loading ? <p className="text-center py-12 text-gray-400 text-sm">Memuat pesanan...</p>
-        : orders.length===0 ? (
-          <div className="text-center py-12">
-            <Package size={48} className="text-gray-200 mx-auto mb-3"/>
-            <p className="text-gray-400 text-sm">Belum ada pesanan online</p>
-          </div>
-        ) : (
-          <div className="space-y-2.5 mt-3">
-            {orders.map(o=>(
-              <button key={o.id_transaction} onClick={()=>setSelectedOrder(o)}
-                className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-md transition-all active:scale-[0.99]">
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <p className="font-black text-base">Rp{o.totalAmount.toLocaleString('id-ID')}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{fmtD(o.createdAt)} · {fmt(o.createdAt)}</p>
+        <div className="max-w-4xl mx-auto w-full">
+          {loading ? <p className="text-center py-12 text-gray-400 text-sm">Memuat pesanan...</p>
+          : orders.length===0 ? (
+            <div className="text-center py-12">
+              <Package size={48} className="text-gray-200 mx-auto mb-3"/>
+              <p className="text-gray-400 text-sm">Belum ada pesanan online</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+              {orders.map(o=>(
+                <button key={o.id_transaction} onClick={()=>setSelectedOrder(o)}
+                  className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-md transition-all active:scale-[0.99]">
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <p className="font-black text-base">Rp{o.totalAmount.toLocaleString('id-ID')}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{fmtD(o.createdAt)} · {fmt(o.createdAt)}</p>
+                    </div>
+                    <StatusBadge status={o.status}/>
                   </div>
-                  <StatusBadge status={o.status}/>
-                </div>
-                <div className="flex items-center gap-2 text-gray-500">
-                  <User size={14}/><span className="text-sm font-medium">{o.customerName||'Pelanggan'}</span>
-                  <span className="text-gray-300 mx-1">·</span>
-                  <span className="text-xs text-gray-400">{o.orderNo}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
+                  <div className="flex items-center gap-2 text-gray-500">
+                    <User size={14}/><span className="text-sm font-medium">{o.customerName||'Pelanggan'}</span>
+                    <span className="text-gray-300 mx-1">·</span>
+                    <span className="text-xs text-gray-400">{o.orderNo}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+      {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
     </div>
   )
 }

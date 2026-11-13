@@ -51,11 +51,11 @@ export interface Expense {
 }
 
 export interface User {
-    id: number;
-    name: string;
-    role: 'Admin' | 'Kasir';
+    id_user: number;
     username: string;
-    lastLogin: string;
+    role: 'admin' | 'cashier' | string;
+    createdAt?: string;
+    updatedAt?: string;
 }
 
 export interface SalesData {

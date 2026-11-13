@@ -15,35 +15,162 @@ import StoreManagement from './pages/StoreManagement'
 import CustomerManagement from './pages/CustomerManagement'
 import OnlineOrders from './pages/OnlineOrders'
 import LoginPage from './pages/LoginPage'
+import OpenBills from './pages/OpenBills'
 import InstallPWA from './components/InstallPWA'
-import { fetchWithAuth, API } from './utils/api'
-import { ShoppingCart, BellRing, X, LogOut, AlertTriangle } from 'lucide-react'
+import UIModal from './components/UIModal'
+import { fetchWithAuth, API, isTokenExpired } from './utils/api'
+import { ShoppingCart, BellRing, X, LogOut, AlertTriangle, ReceiptText } from 'lucide-react'
+import { enqueueOfflineTransaction, getOfflineQueueCount, initOfflineSync, syncOfflineQueue } from './utils/offlineQueue'
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [currentUser, setCurrentUser] = useState(null)
-  const [currentView, setCurrentView] = useState('main')
-  const [activeTab, setActiveTab] = useState('katalog')
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    return Boolean(localStorage.getItem('token') && localStorage.getItem('user'))
+  })
+  const [currentUser, setCurrentUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('user')) } catch(e) { return null }
+  })
+  const [currentView, setCurrentView] = useState(() => {
+    const p = new URLSearchParams(window.location.search).get('view')
+    return p || 'main'
+  })
+  const [activeTab, setActiveTab] = useState(() => {
+    const p = new URLSearchParams(window.location.search).get('tab')
+    return p || 'katalog'
+  })
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [lastTransaction, setLastTransaction] = useState(null)
+  const [lastTransaction, setLastTransaction] = useState(() => {
+    const p = new URLSearchParams(window.location.search)
+    if (p.get('lastTx') === 'true') {
+      return {
+        id_transaction: 42,
+        orderNo: 'TRX-101126042',
+        queueNo: '08',
+        method: 'Tunai (Cash)',
+        timestamp: '10/11/2026, 11:45 WIB',
+        notes: 'Kuah ekstra panas, sambal dipisah di mangkuk kecil',
+        totalAmount: 58000,
+        total: 58000,
+        cashPaid: 100000,
+        change: 42000,
+        cash_paid: 100000,
+        cash_change: 42000,
+        customerName: 'Bpk. Bambang Sutrisno (Meja 04)',
+        items: [
+          { name: 'Soto Bening Daging Sapi Spesial', quantity: 2, price: 15000, subtotal: 30000 },
+          { name: 'Soto Bening Daging Ayam', quantity: 1, price: 12000, subtotal: 12000 },
+          { name: 'Es Teh Manis', quantity: 2, price: 5000, subtotal: 10000 },
+          { name: 'Tempe Mendoan Gurih', quantity: 4, price: 1500, subtotal: 6000 }
+        ]
+      }
+    }
+    return null
+  })
   const [errorMessage, setErrorMessage] = useState(null)
 
   const [menus, setMenus] = useState([])
   const [categories, setCategories] = useState([])
   const [cartItems, setCartItems] = useState([])
-  const [orderType, setOrderType] = useState('')
+  const [orderType, setOrderType] = useState('Makan di tempat')
   const [orderNotes, setOrderNotes] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState(null)
+  const [openBills, setOpenBills] = useState([])
+  const [activeOpenBill, setActiveOpenBill] = useState(null)
+  const [editingBillId, setEditingBillId] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [uiModal, setUiModal] = useState(null)
+  const [offlineCount, setOfflineCount] = useState(getOfflineQueueCount())
+
+
 
   // ─── Auth Session
   useEffect(() => {
     const token = localStorage.getItem('token')
     const user = localStorage.getItem('user')
     if (token && user) {
-      setIsAuthenticated(true)
-      setCurrentUser(JSON.parse(user))
+      if (isTokenExpired(token)) {
+        console.warn('[AUTH] Stored token has expired. Clearing local session.')
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        setIsAuthenticated(false)
+        setCurrentUser(null)
+      } else {
+        setIsAuthenticated(true)
+        setCurrentUser(JSON.parse(user))
+      }
+    } else {
+      setIsAuthenticated(false)
+      setCurrentUser(null)
     }
+  }, [])
+
+  // ─── Query Param Handler for Direct Navigation & Verification
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const viewParam = params.get('view')
+    if (viewParam) setCurrentView(viewParam)
+    const tabParam = params.get('tab')
+    if (tabParam) setActiveTab(tabParam)
+    if (params.get('cart') === 'true') {
+      setCartItems([
+        { cartItemId: 1, id_menu: 1, name: 'Soto Bening Daging Sapi Spesial', price: 15000, quantity: 2, priceDineIn: 15000 },
+        { cartItemId: 2, id_menu: 2, name: 'Soto Bening Daging Ayam', price: 12000, quantity: 1, priceDineIn: 12000 },
+        { cartItemId: 3, id_menu: 3, name: 'Es Teh Manis', price: 5000, quantity: 2, priceDineIn: 5000 },
+        { cartItemId: 5, id_menu: 5, name: 'Tempe Mendoan Gurih', price: 1500, quantity: 4, priceDineIn: 1500 }
+      ])
+      setOrderType('Makan di tempat')
+      setOrderNotes('Kuah ekstra panas, sambal dipisah di mangkuk kecil')
+    }
+    if (params.get('lastTx') === 'true') {
+      setLastTransaction({
+        id_transaction: 42,
+        orderNo: 'TRX-101126042',
+        queueNo: '08',
+        method: 'Tunai (Cash)',
+        timestamp: '10/11/2026, 11:45 WIB',
+        notes: 'Kuah ekstra panas, sambal dipisah di mangkuk kecil',
+        totalAmount: 58000,
+        total: 58000,
+        cashPaid: 100000,
+        change: 42000,
+        cash_paid: 100000,
+        cash_change: 42000,
+        customerName: 'Bpk. Bambang Sutrisno (Meja 04)',
+        items: [
+          { name: 'Soto Bening Daging Sapi Spesial', quantity: 2, price: 15000, subtotal: 30000 },
+          { name: 'Soto Bening Daging Ayam', quantity: 1, price: 12000, subtotal: 12000 },
+          { name: 'Es Teh Manis', quantity: 2, price: 5000, subtotal: 10000 },
+          { name: 'Tempe Mendoan Gurih', quantity: 4, price: 1500, subtotal: 6000 }
+        ]
+      })
+    }
+  }, [])
+
+  // ─── Listen for Session Expired Events
+  useEffect(() => {
+    const handleSessionExpired = (e) => {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      setUiModal({
+        type: 'session_expired',
+        title: 'Sesi Login Telah Berakhir',
+        message: e.detail?.message || 'Token otentikasi kasir telah kedaluwarsa. Silakan masuk kembali.',
+        confirmText: 'Masuk Kembali',
+        preventDismiss: true,
+        onConfirm: () => {
+          setUiModal(null)
+          setIsAuthenticated(false)
+          setCurrentUser(null)
+          setCartItems([])
+          setSelectedCustomer(null)
+          setActiveOpenBill(null)
+          setEditingBillId(null)
+          setCurrentView('main')
+        }
+      })
+    }
+
+    window.addEventListener('app:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('app:session-expired', handleSessionExpired)
   }, [])
 
   const handleLogin = (user) => {
@@ -108,6 +235,38 @@ function App() {
 
     return () => eventSource.close()
   }, [isAuthenticated])
+
+  // ─── Offline Queue Auto-Sync Listener
+  useEffect(() => {
+    const handleQueueChange = (e) => {
+      setOfflineCount(e.detail?.count ?? getOfflineQueueCount())
+    }
+    const handleSyncComplete = (e) => {
+      const { syncedCount } = e.detail || {}
+      if (syncedCount > 0) {
+        setUiModal({
+          type: 'success',
+          title: 'Sinkronisasi Otomatis Sukses',
+          message: `${syncedCount} transaksi offline berhasil disinkronkan ke server.`,
+          onConfirm: () => setUiModal(null)
+        })
+        fetchOpenBills()
+      }
+    }
+
+    window.addEventListener('offline-queue-changed', handleQueueChange)
+    window.addEventListener('offline-sync-completed', handleSyncComplete)
+
+    const cleanupSync = initOfflineSync(fetchWithAuth, (result) => {
+      console.log('[APP] Background sync completed:', result)
+    })
+
+    return () => {
+      window.removeEventListener('offline-queue-changed', handleQueueChange)
+      window.removeEventListener('offline-sync-completed', handleSyncComplete)
+      cleanupSync()
+    }
+  }, [])
 
   // ─── Fetch Data (With Stale-While-Revalidate Cache)
   const fetchData = async () => {
@@ -256,6 +415,153 @@ function App() {
     setCurrentView('add-product')
   }
 
+  // ─── Open Bill Handlers ───
+  const fetchOpenBills = async () => {
+    try {
+      const res = await fetchWithAuth('/api/open-bills')
+      if (res.ok) {
+        const data = await res.json()
+        setOpenBills(data)
+        localStorage.setItem('sba_open_bills', JSON.stringify(data))
+      }
+    } catch (err) {
+      console.error('Failed to fetch open bills:', err)
+      const cached = localStorage.getItem('sba_open_bills')
+      if (cached) {
+        try { setOpenBills(JSON.parse(cached)) } catch (_) {}
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchOpenBills()
+      const interval = setInterval(fetchOpenBills, 12000)
+      return () => clearInterval(interval)
+    }
+  }, [isAuthenticated])
+
+  const handleSaveOpenBill = async (billData) => {
+    const payload = {
+      orderType: billData.orderType || orderType || 'Makan di tempat',
+      totalAmount: billData.totalAmount || cartTotal,
+      items: (billData.items || cartItems).map(item => ({
+        name: item.menuName || item.name,
+        price: item.isManual ? item.price : getActivePrice(item, orderType),
+        quantity: item.quantity,
+        notes: item.notes || null,
+        id_menu: item.id_menu || undefined
+      })),
+      cashierName: currentUser?.username || 'Kasir',
+      notes: billData.notes !== undefined ? billData.notes : orderNotes,
+      customerName: billData.customerName || selectedCustomer?.name || 'Pelanggan Umum'
+    }
+
+    try {
+      let res
+      if (editingBillId) {
+        res = await fetchWithAuth(`/api/open-bills/${editingBillId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        })
+      } else {
+        res = await fetchWithAuth('/api/open-bills', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        })
+      }
+
+      if (res.ok) {
+        setCartItems([])
+        setOrderType('Makan di tempat')
+        setOrderNotes('')
+        setSelectedCustomer(null)
+        setEditingBillId(null)
+        await fetchOpenBills()
+        setCurrentView('open-bills')
+      } else {
+        const err = await res.json().catch(() => ({}))
+        const isAuthErr = res.status === 401 || res.status === 403 || String(err.error || '').toLowerCase().includes('token')
+        if (!isAuthErr) {
+          setUiModal({
+            type: 'error',
+            title: 'Gagal Menyimpan Open Bill',
+            message: err.error || 'Terjadi kesalahan saat menyimpan open bill.',
+            onConfirm: () => setUiModal(null)
+          })
+        }
+      }
+    } catch (e) {
+      console.error('Failed to save open bill:', e)
+      setUiModal({
+        type: 'error',
+        title: 'Kesalahan Jaringan',
+        message: 'Tidak dapat terhubung ke server saat menyimpan open bill.',
+        onConfirm: () => setUiModal(null)
+      })
+    }
+  }
+
+  const handlePayOpenBill = (bill) => {
+    setActiveOpenBill(bill)
+    setCartItems(bill.items.map(i => ({
+      ...i,
+      name: i.menuName || i.name,
+      price: i.price,
+      quantity: i.quantity,
+      notes: i.notes || ''
+    })))
+    setOrderType(bill.orderType || 'Makan di tempat')
+    setOrderNotes(bill.notes || '')
+    setSelectedCustomer({ name: bill.customerName, id_customer: 'open_bill' })
+    setCurrentView('payment')
+  }
+
+  const handleEditOpenBill = (bill) => {
+    setEditingBillId(bill.id_transaction)
+    setCartItems(bill.items.map((i, idx) => ({
+      ...i,
+      cartItemId: `bill-item-${i.id_transaction_item || idx}`,
+      name: i.menuName || i.name,
+      price: i.price,
+      quantity: i.quantity,
+      notes: i.notes || ''
+    })))
+    setOrderType(bill.orderType || 'Makan di tempat')
+    setOrderNotes(bill.notes || '')
+    setSelectedCustomer({ name: bill.customerName, id_customer: 'open_bill' })
+    setCurrentView('checkout')
+  }
+
+  const handleCancelOpenBill = async (id) => {
+    try {
+      const res = await fetchWithAuth(`/api/open-bills/${id}`, { method: 'DELETE' })
+      if (res.ok) {
+        setOpenBills(prev => prev.filter(b => b.id_transaction !== id))
+        fetchOpenBills()
+      } else {
+        const err = await res.json().catch(() => ({}))
+        const isAuthErr = res.status === 401 || res.status === 403 || String(err.error || '').toLowerCase().includes('token')
+        if (!isAuthErr) {
+          setUiModal({
+            type: 'error',
+            title: 'Gagal Membatalkan Open Bill',
+            message: err.error || 'Terjadi kesalahan saat membatalkan open bill.',
+            onConfirm: () => setUiModal(null)
+          })
+        }
+      }
+    } catch (e) {
+      console.error('Failed to cancel open bill:', e)
+      setUiModal({
+        type: 'error',
+        title: 'Kesalahan Jaringan',
+        message: 'Tidak dapat terhubung ke server.',
+        onConfirm: () => setUiModal(null)
+      })
+    }
+  }
+
   // ─── Cart Totals
   const cartTotal = cartItems.reduce((acc, i) => {
     const price = i.isManual ? i.price : getActivePrice(i, orderType)
@@ -265,34 +571,80 @@ function App() {
 
   // ─── Payment Success Handler
   const handlePaymentSuccess = async (data) => {
-    try {
-      const payload = {
-        orderType: orderType || 'Makan di tempat',
-        paymentType: data.method,
-        totalAmount: cartTotal,
-        notes: orderNotes,
-        customerName: selectedCustomer ? selectedCustomer.name : 'Umum / Guest',
-        items: cartItems.map(item => ({
-          name: item.name,
-          price: item.isManual ? item.price : getActivePrice(item, orderType),
-          quantity: item.quantity,
-          notes: item.notes || null,
-          id_menu: item.id_menu || undefined
-        })),
-        cashierName: currentUser?.username || 'Kasir'
-      }
+    const payload = {
+      orderType: orderType || 'Makan di tempat',
+      paymentType: data.method,
+      totalAmount: cartTotal,
+      notes: orderNotes,
+      customerName: selectedCustomer ? selectedCustomer.name : 'Umum / Guest',
+      items: cartItems.map(item => ({
+        name: item.name,
+        price: item.isManual ? item.price : getActivePrice(item, orderType),
+        quantity: item.quantity,
+        notes: item.notes || null,
+        id_menu: item.id_menu || undefined
+      })),
+      cashierName: currentUser?.username || 'Kasir'
+    }
 
-      console.log('[PAY] Sending payload:', JSON.stringify(payload))
-
-      // Single request with 30s timeout (No automatic retry to prevent double charging)
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 30000)
-      
-      const res = await fetchWithAuth('/api/transactions', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        signal: controller.signal
+    const processAsOffline = (reason = '') => {
+      console.warn('[PAY] Saving transaction to offline queue:', reason)
+      const offlineTx = enqueueOfflineTransaction({
+        payload,
+        data,
+        isOpenBillPayment: Boolean(activeOpenBill),
+        billId: activeOpenBill?.id_transaction,
+        items: cartItems
       })
+      setLastTransaction({ 
+        ...data, 
+        id_transaction: offlineTx.tempId, 
+        queueNo: offlineTx.queueNo, 
+        notes: payload.notes, 
+        items: cartItems,
+        orderNo: offlineTx.orderNo,
+        isOffline: true
+      })
+      setCartItems([])
+      setOrderType('Makan di tempat')
+      setOrderNotes('')
+      setSelectedCustomer(null)
+      setActiveOpenBill(null)
+      setEditingBillId(null)
+      setCurrentView('success')
+    }
+
+    // If device is offline, immediately queue locally
+    if (!navigator.onLine) {
+      processAsOffline('Perangkat kasir sedang offline')
+      return
+    }
+
+    try {
+      console.log('[PAY] Sending payload to server:', JSON.stringify(payload))
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 10000)
+      
+      let res
+      try {
+        if (activeOpenBill) {
+          res = await fetchWithAuth(`/api/open-bills/${activeOpenBill.id_transaction}/pay`, {
+            method: 'POST',
+            body: JSON.stringify({ paymentType: data.method }),
+            signal: controller.signal
+          })
+        } else {
+          res = await fetchWithAuth('/api/transactions', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          })
+        }
+      } catch (netErr) {
+        clearTimeout(timeout)
+        processAsOffline(netErr.name === 'AbortError' ? 'Koneksi timeout' : netErr.message)
+        return
+      }
       clearTimeout(timeout)
       
       console.log(`[PAY] Server status: ${res.status}`)
@@ -300,13 +652,28 @@ function App() {
       if (res.ok) {
         const saved = await res.json()
         console.log('[PAY] Transaction saved:', saved.id_transaction, 'Queue:', saved.queueNo)
-        setLastTransaction({ ...data, id_transaction: saved.id_transaction, queueNo: saved.queueNo, notes: saved.notes, items: cartItems })
+        setLastTransaction({ 
+          ...data, 
+          id_transaction: saved.id_transaction, 
+          queueNo: saved.queueNo, 
+          notes: saved.notes, 
+          items: cartItems,
+          orderNo: saved.orderNo
+        })
         setCartItems([])
-        setOrderType('')
+        setOrderType('Makan di tempat')
         setOrderNotes('')
         setSelectedCustomer(null)
+        setActiveOpenBill(null)
+        setEditingBillId(null)
+        fetchOpenBills()
         setCurrentView('success')
       } else {
+        if (res.status >= 500) {
+          processAsOffline(`Server internal error (${res.status})`)
+          return
+        }
+
         let errMsg = `Server Error (${res.status})`
         try {
           const errData = await res.json()
@@ -318,11 +685,7 @@ function App() {
       }
     } catch (err) {
       console.error('[PAY] Transaction error:', err)
-      const msg = err.name === 'AbortError'
-        ? 'Koneksi timeout. Server terlalu lama merespons.'
-        : 'Kesalahan Jaringan. Pastikan server berjalan.'
-      setErrorMessage(msg)
-      setCurrentView('failed')
+      processAsOffline(err.message || 'Kesalahan Jaringan')
     }
   }
 
@@ -368,6 +731,7 @@ function App() {
   const getViewTitle = () => {
     switch (currentView) {
       case 'main': return 'Soto Bening'
+      case 'open-bills': return 'Open Bill (Bayar Nanti)'
       case 'history': return 'Riwayat Transaksi'
       case 'products': return 'Kelola Produk'
       case 'store': return 'Kelola Toko'
@@ -381,6 +745,20 @@ function App() {
 
   const renderContent = () => {
     switch (currentView) {
+      case 'open-bills':
+        return (
+          <OpenBills
+            openBills={openBills}
+            onBack={() => setCurrentView('main')}
+            onPayBill={handlePayOpenBill}
+            onEditBill={handleEditOpenBill}
+            onCancelBill={handleCancelOpenBill}
+            onSaveCurrentCartAsOpenBill={() => setCurrentView('checkout')}
+            cartItems={cartItems}
+            cartTotal={cartTotal}
+            onRefresh={fetchOpenBills}
+          />
+        )
       case 'add-product':
         return (
           <AddProduct
@@ -451,8 +829,13 @@ function App() {
             selectedCustomer={selectedCustomer}
             setSelectedCustomer={setSelectedCustomer}
             getActivePrice={getActivePrice}
-            onBack={() => setCurrentView('main')}
+            onBack={() => {
+              setEditingBillId(null)
+              setCurrentView('main')
+            }}
             onPay={() => setCurrentView('payment')}
+            onSaveOpenBill={handleSaveOpenBill}
+            editingBill={editingBillId ? openBills.find(b => b.id_transaction === editingBillId) : null}
           />
         )
       case 'payment':
@@ -535,6 +918,7 @@ function App() {
           currentView={currentView}
           onNavigate={(view) => setCurrentView(view)}
           onlineOrderCount={pendingOnlineOrders}
+          openBillCount={openBills.length}
           onLogout={handleLogout}
           username={currentUser?.username}
         />
@@ -551,6 +935,22 @@ function App() {
             cartCount={cartCount}
             onlineOrderCount={pendingOnlineOrders}
             onOnlineOrdersClick={() => setCurrentView('online-orders')}
+            openBillCount={openBills.length}
+            onOpenBillClick={() => setCurrentView('open-bills')}
+            offlineCount={offlineCount}
+            onSyncOffline={async () => {
+              const res = await syncOfflineQueue(fetchWithAuth)
+              if (res.syncedCount > 0) {
+                setUiModal({
+                  type: 'success',
+                  title: 'Sinkronisasi Berhasil',
+                  message: `${res.syncedCount} transaksi offline berhasil dikirim ke database server.`,
+                  onConfirm: () => setUiModal(null)
+                })
+                fetchOpenBills()
+              }
+              return res
+            }}
           />
         )}
 
@@ -671,6 +1071,34 @@ function App() {
             </div>
           </div>
         )}
+
+        {/* Universal UI Dialog Modal */}
+        {uiModal && (
+          <UIModal
+            isOpen={!!uiModal}
+            type={uiModal.type}
+            title={uiModal.title}
+            message={uiModal.message}
+            confirmText={uiModal.confirmText}
+            cancelText={uiModal.cancelText}
+            onConfirm={() => {
+              if (typeof uiModal.onConfirm === 'function') {
+                uiModal.onConfirm()
+              }
+              setUiModal(null)
+            }}
+            onCancel={() => {
+              if (typeof uiModal.onCancel === 'function') {
+                uiModal.onCancel()
+              }
+              setUiModal(null)
+            }}
+            onClose={() => setUiModal(null)}
+            preventDismiss={uiModal.preventDismiss}
+          />
+        )}
+
+
 
         <InstallPWA />
       </div>

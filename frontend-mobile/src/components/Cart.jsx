@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { ChevronLeft, ChevronRight, User, Minus, Plus, Tag, Search, X, CheckCircle2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, User, Minus, Plus, Tag, Search, X, CheckCircle2, ReceiptText } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import UIModal from './UIModal'
 
 export default function Cart({ 
   cartItems, 
@@ -13,13 +14,26 @@ export default function Cart({
   setSelectedCustomer,
   getActivePrice, 
   onBack, 
-  onPay 
+  onPay,
+  onSaveOpenBill,
+  editingBill = null
 }) {
   const [showCustomerModal, setShowCustomerModal] = useState(false)
+  const [showOpenBillModal, setShowOpenBillModal] = useState(false)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [buyerName, setBuyerName] = useState('')
   const [customers, setCustomers] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [loadingCustomers, setLoadingCustomers] = useState(false)
   const [quickName, setQuickName] = useState('')
+
+  const currentOrderType = orderType || 'Makan di tempat'
+
+  useEffect(() => {
+    if (!orderType && setOrderType) {
+      setOrderType('Makan di tempat')
+    }
+  }, [orderType, setOrderType])
 
   useEffect(() => {
     if (showCustomerModal) {
@@ -41,7 +55,7 @@ export default function Cart({
 
   const getItemPrice = (item) => {
     if (item.isManual) return item.price
-    return getActivePrice ? getActivePrice(item, orderType) : item.price
+    return getActivePrice ? getActivePrice(item, currentOrderType) : item.price
   }
 
   const subtotal = cartItems.reduce((sum, item) => sum + (getItemPrice(item) * item.quantity), 0)
@@ -75,23 +89,20 @@ export default function Cart({
   }
 
   const handleClear = () => {
-    if (window.confirm('Hapus semua pesanan?')) {
-      setCartItems([])
-      onBack()
-    }
+    setShowClearConfirm(true)
   }
 
   const hasPriceVariant = (item) => {
-    if (!orderType || item.isManual) return false
-    if (orderType === 'Bawa pulang' && item.priceTakeaway) return item.priceTakeaway !== item.priceDefault
-    if (orderType === 'Pesan antar' && item.priceDelivery) return item.priceDelivery !== item.priceDefault
-    if (orderType === 'Makan di tempat' && item.priceDineIn) return item.priceDineIn !== item.priceDefault
+    if (!currentOrderType || item.isManual) return false
+    if (currentOrderType === 'Bawa pulang' && item.priceTakeaway) return item.priceTakeaway !== item.priceDefault
+    if (currentOrderType === 'Pesan antar' && item.priceDelivery) return item.priceDelivery !== item.priceDefault
+    if (currentOrderType === 'Makan di tempat' && item.priceDineIn) return item.priceDineIn !== item.priceDefault
     return false
   }
 
   const ORDER_TYPES = [
-    { label: 'Bawa Pulang', value: 'Bawa pulang' },
     { label: 'Makan di Tempat', value: 'Makan di tempat' },
+    { label: 'Bawa Pulang', value: 'Bawa pulang' },
   ]
 
   const filteredCustomers = customers.filter(c => 
@@ -114,29 +125,33 @@ export default function Cart({
   return (
     <div className="flex flex-col h-full w-full bg-[#f8fafc] text-gray-900 font-sans">
       {/* Header */}
-      <header className="flex items-center gap-3 px-4 py-4 bg-white/70 backdrop-blur-xl border-b border-white/50 shadow-[0_4px_30px_rgba(0,0,0,0.03)] shrink-0 safe-top sticky top-0 z-50">
-        <button onClick={onBack} className="p-2 hover:bg-gray-100 rounded-full transition-colors -ml-2" aria-label="Kembali">
-          <ChevronLeft size={24} strokeWidth={2.5} />
-        </button>
-        <h1 className="font-black text-lg tracking-tight">Detail Pesanan</h1>
-        <div className="ml-auto">
-          {cartItems.length > 0 && (
-            <button onClick={handleClear} className="text-xs text-red-500 font-bold hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors">
-              Hapus Semua
+      <header className="sticky top-0 z-50 shrink-0 bg-white/80 backdrop-blur-xl border-b border-gray-200/60 shadow-[0_2px_15px_rgba(0,0,0,0.03)] pt-[env(safe-area-inset-top,0px)]">
+        <div className="h-14 sm:h-16 px-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button onClick={onBack} className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-full transition-colors text-gray-700 -ml-2" aria-label="Kembali">
+              <ChevronLeft size={24} strokeWidth={2.5} />
             </button>
-          )}
+            <h1 className="font-black text-base sm:text-lg tracking-tight leading-normal py-0.5 text-gray-900 select-none">Detail Pesanan</h1>
+          </div>
+          <div>
+            {cartItems.length > 0 && (
+              <button onClick={handleClear} className="text-xs text-red-500 font-bold hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors">
+                Hapus Semua
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-40">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-48 sm:pb-40">
         {/* Customer & Order Type Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-0 border-b border-gray-100">
           {/* Customer Button */}
           <button 
             onClick={() => setShowCustomerModal(true)}
-            className="flex items-center justify-between px-6 py-5 border-b lg:border-b-0 lg:border-r border-gray-100 hover:bg-gray-50 active:bg-gray-100 transition-colors group"
+            className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-5 border-b lg:border-b-0 lg:border-r border-gray-100 hover:bg-gray-50 active:bg-gray-100 transition-colors group"
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 sm:gap-4">
               <div className="w-10 h-10 bg-blue-50 text-[#001D3D] rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform">
                 <User size={20} />
               </div>
@@ -159,7 +174,7 @@ export default function Cart({
                   key={type.value}
                   onClick={() => setOrderType(type.value)}
                   className={`px-5 py-2.5 rounded-xl text-xs font-black border transition-all shrink-0 flex items-center gap-2 ${
-                    orderType === type.value
+                    currentOrderType === type.value
                       ? 'bg-[#001D3D] border-[#001D3D] text-white shadow-lg shadow-blue-900/20 scale-105'
                       : 'bg-white border-gray-200 text-gray-500 hover:border-gray-400'
                   }`}
@@ -170,10 +185,10 @@ export default function Cart({
             </div>
             {/* Global notes removed */}
 
-            {orderType && (
+            {currentOrderType && (
               <p className="text-[11px] text-[#001D3D] font-bold mt-3 flex items-center gap-1.5 opacity-80 bg-blue-50/50 w-fit px-2 py-1 rounded-md">
                 <Tag size={10} />
-                Harga untuk: {orderType}
+                Harga untuk: {currentOrderType}
               </p>
             )}
           </div>
@@ -264,39 +279,166 @@ export default function Cart({
 
       {/* Summary Floating Bar */}
       {cartItems.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-white via-white to-transparent pointer-events-none z-20">
+        <div className="fixed bottom-0 left-0 right-0 p-2.5 sm:p-4 bg-gradient-to-t from-white via-white/95 to-transparent pointer-events-none z-20 pb-safe">
           <div className="max-w-5xl mx-auto pointer-events-auto">
-            <div className="bg-white border border-gray-100 rounded-3xl shadow-2xl p-4 sm:p-6 flex flex-col sm:flex-row items-center gap-4 sm:gap-8">
-              <div className="flex-1 w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-4 sm:gap-8 divide-x-0 sm:divide-x divide-gray-100">
+            <div className="bg-white border border-gray-100 rounded-2xl sm:rounded-3xl shadow-2xl p-3.5 sm:p-6 flex flex-col sm:flex-row items-center gap-3 sm:gap-8">
+              <div className="flex-1 w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-8 divide-x-0 sm:divide-x divide-gray-100">
                 <div className="text-left">
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Subtotal</p>
-                  <p className="font-bold text-gray-800">Rp{subtotal.toLocaleString('id-ID')}</p>
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-0.5 sm:mb-1">Subtotal</p>
+                  <p className="font-bold text-sm sm:text-base text-gray-800">Rp{subtotal.toLocaleString('id-ID')}</p>
                 </div>
                 <div className="text-left sm:pl-8">
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Total Bayar</p>
-                  <p className="font-black text-xl text-[#001D3D]">Rp{total.toLocaleString('id-ID')}</p>
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-0.5 sm:mb-1">Total Bayar</p>
+                  <p className="font-black text-lg sm:text-xl text-[#001D3D]">Rp{total.toLocaleString('id-ID')}</p>
                 </div>
               </div>
               
-              <div className="w-full sm:w-auto shrink-0 flex flex-col gap-2">
-                {!orderType && (
+              <div className="w-full sm:w-auto shrink-0 flex flex-col gap-1.5 sm:gap-2">
+                {!currentOrderType && (
                   <p className="text-[10px] text-amber-600 font-black text-center uppercase tracking-wider">
                     ⚠️ Pilih tipe pesanan
                   </p>
                 )}
-                <button
-                  onClick={onPay}
-                  disabled={!orderType || cartItems.length === 0}
-                  className={`w-full sm:w-64 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all active:scale-[0.98] flex items-center justify-center gap-3 ${
-                    orderType && cartItems.length > 0
-                      ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20 hover:bg-black'
-                      : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  }`}
-                >
-                  Bayar Sekarang
-                  <ChevronRight size={18} />
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {onSaveOpenBill && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defaultName = editingBill?.customerName || (selectedCustomer?.name && selectedCustomer.name !== 'Umum / Guest' ? selectedCustomer.name : '')
+                        setBuyerName(defaultName)
+                        setShowOpenBillModal(true)
+                      }}
+                      disabled={cartItems.length === 0}
+                      className={`py-3.5 sm:py-4 px-3 sm:px-4 rounded-xl sm:rounded-2xl font-black text-xs uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 sm:gap-2 border shrink-0 ${
+                        cartItems.length > 0
+                          ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100 shadow-sm'
+                          : 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+                      }`}
+                      title="Simpan pesanan belum bayar (bayar nanti)"
+                    >
+                      <ReceiptText size={16} className="text-amber-700" />
+                      <span>{editingBill ? 'Update Bill' : 'Open Bill'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!orderType && setOrderType) setOrderType('Makan di tempat')
+                      onPay()
+                    }}
+                    disabled={!currentOrderType || cartItems.length === 0}
+                    className={`flex-1 sm:w-56 py-3.5 sm:py-4 rounded-xl sm:rounded-2xl font-black text-xs sm:text-sm uppercase tracking-widest transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 sm:gap-2 ${
+                      currentOrderType && cartItems.length > 0
+                        ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20 hover:bg-[#002d5e]'
+                        : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <span>Bayar Sekarang</span>
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Simpan Open Bill */}
+      {showOpenBillModal && (
+        <div className="fixed inset-0 bg-black/60 z-[350] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl border border-gray-100 animate-in zoom-in-95 duration-200 flex flex-col">
+            <div className="p-5 border-b border-gray-100 flex items-center justify-between shrink-0 bg-gray-50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 bg-amber-100 text-amber-900 rounded-xl flex items-center justify-center font-bold">
+                  <ReceiptText size={20} />
+                </div>
+                <div>
+                  <h3 className="font-black text-base text-gray-900 leading-tight">
+                    {editingBill ? 'Perbarui Open Bill' : 'Simpan Open Bill (Bayar Nanti)'}
+                  </h3>
+                  <p className="text-[11px] text-gray-400">Pesanan disajikan terlebih dahulu, bayar belakangan</p>
+                </div>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setShowOpenBillModal(false)}
+                className="p-1.5 hover:bg-gray-200 rounded-full text-gray-400"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Buyer Name Input */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  Nama Pembeli <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Masukkan nama pembeli..."
+                  value={buyerName}
+                  onChange={e => setBuyerName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      const finalName = buyerName.trim() || selectedCustomer?.name || 'Pelanggan'
+                      setShowOpenBillModal(false)
+                      onSaveOpenBill({
+                        customerName: finalName,
+                        orderType: orderType || 'Makan di tempat',
+                        notes: orderNotes,
+                        items: cartItems,
+                        totalAmount: total
+                      })
+                    }
+                  }}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:ring-2 focus:ring-[#001D3D] focus:border-[#001D3D] transition-all"
+                />
+                <p className="text-[11px] text-gray-400 mt-1.5">
+                  Beri nama pembeli agar pesanan dapat ditemukan dan diselesaikan dengan mudah nanti.
+                </p>
+              </div>
+
+              {/* Order Summary Preview */}
+              <div className="bg-amber-50/70 border border-amber-200/70 rounded-2xl p-3.5 space-y-1.5 text-xs">
+                <div className="flex justify-between text-amber-900 font-bold">
+                  <span>Jumlah Item:</span>
+                  <span>{cartItems.reduce((acc, i) => acc + i.quantity, 0)} item</span>
+                </div>
+                <div className="flex justify-between text-amber-950 font-black text-sm pt-1 border-t border-amber-200/60">
+                  <span>Total Tagihan:</span>
+                  <span>Rp{total.toLocaleString('id-ID')}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-gray-50 border-t border-gray-100 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowOpenBillModal(false)}
+                className="flex-1 py-3 text-xs font-bold text-gray-600 hover:bg-gray-200 rounded-xl transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const finalName = buyerName.trim() || selectedCustomer?.name || 'Pelanggan'
+                  setShowOpenBillModal(false)
+                  onSaveOpenBill({
+                    customerName: finalName,
+                    orderType: orderType || 'Makan di tempat',
+                    notes: orderNotes,
+                    items: cartItems,
+                    totalAmount: total
+                  })
+                }}
+                className="flex-1 py-3 bg-[#001D3D] hover:bg-[#002d5e] active:scale-95 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md shadow-blue-900/20 transition-all"
+              >
+                Simpan Open Bill
+              </button>
             </div>
           </div>
         </div>
@@ -409,6 +551,24 @@ export default function Cart({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Confirmation Modal to Clear Cart */}
+      {showClearConfirm && (
+        <UIModal
+          isOpen={showClearConfirm}
+          type="confirm"
+          title="Hapus Semua Pesanan?"
+          message="Seluruh item yang ada di keranjang belanja akan dikosongkan."
+          confirmText="Ya, Hapus Semua"
+          cancelText="Batal"
+          onConfirm={() => {
+            setShowClearConfirm(false)
+            setCartItems([])
+            onBack()
+          }}
+          onCancel={() => setShowClearConfirm(false)}
+        />
       )}
     </div>
   )

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 25px 30px; background: #ffffff; color: #1e293b; }
+    h2 { margin: 0 0 5px 0; font-size: 20px; font-weight: 700; color: #0f172a; }
+    p.sub { margin: 0 0 20px 0; font-size: 13px; color: #64748b; }
+    .chart-container { position: relative; width: 920px; height: 380px; border-left: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; display: flex; align-items: flex-end; justify-content: space-around; padding: 0 10px; }
+    .grid-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #e2e8f0; }
+    .grid-label { position: absolute; left: -30px; font-size: 11px; color: #94a3b8; font-weight: 600; text-align: right; width: 22px; }
+    .bar-col { display: flex; flex-direction: column; align-items: center; width: 68px; z-index: 5; }
+    .bar-val { font-size: 13px; font-weight: 700; margin-bottom: 5px; color: #0f172a; }
+    .bar { width: 44px; border-radius: 6px 6px 0 0; }
+    .bar-label { font-size: 12px; font-weight: 700; color: #1e293b; margin-top: 8px; }
+    .bar-desc { font-size: 9.5px; font-weight: 500; color: #64748b; text-align: center; margin-top: 2px; max-width: 75px; line-height: 1.2; }
+    .legend { display: flex; gap: 30px; margin-top: 25px; justify-content: center; font-size: 12px; font-weight: 600; }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .legend-box { width: 16px; height: 16px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h2>Gambar 4.45 Grafik Rata-rata Nilai Jawaban Tiap Butir Pertanyaan SUS</h2>
+  <p.sub>Skala Likert 1 (Sangat Tidak Setuju) hingga 5 (Sangat Setuju) dari 25 Responden</p.sub>
+  
+  <div style="position: relative; margin-top: 20px; margin-left: 35px;">
+    <!-- Scale 1 to 5. height 380px => 1 Likert unit = 76px -->
+    <!-- 5: top 0px -->
+    <div class="grid-line" style="top: 0px;"><span class="grid-label">5.0</span></div>
+    <!-- 4: top 76px -->
+    <div class="grid-line" style="top: 76px;"><span class="grid-label">4.0</span></div>
+    <!-- 3: top 152px -->
+    <div class="grid-line" style="top: 152px;"><span class="grid-label">3.0</span></div>
+    <!-- 2: top 228px -->
+    <div class="grid-line" style="top: 228px;"><span class="grid-label">2.0</span></div>
+    <!-- 1: top 304px -->
+    <div class="grid-line" style="top: 304px;"><span class="grid-label">1.0</span></div>
+
+    <div class="chart-container">
+      <script>
+        const items = [
+          { q: 'Q1', s: 4.64, nature: 'pos', desc: 'Keinginan Penggunaan', c: '#0ea5e9' },
+          { q: 'Q2', s: 1.64, nature: 'neg', desc: 'Kerumitan Sistem', c: '#f43f5e' },
+          { q: 'Q3', s: 4.72, nature: 'pos', desc: 'Kemudahan Digunakan', c: '#0ea5e9' },
+          { q: 'Q4', s: 1.52, nature: 'neg', desc: 'Bantuan Teknisi', c: '#f43f5e' },
+          { q: 'Q5', s: 4.64, nature: 'pos', desc: 'Integrasi Fitur', c: '#0ea5e9' },
+          { q: 'Q6', s: 1.52, nature: 'neg', desc: 'Inkonsistensi', c: '#f43f5e' },
+          { q: 'Q7', s: 4.68, nature: 'pos', desc: 'Cepat Dipelajari', c: '#0ea5e9' },
+          { q: 'Q8', s: 1.28, nature: 'neg', desc: 'Kebingungan', c: '#f43f5e' },
+          { q: 'Q9', s: 4.48, nature: 'pos', desc: 'Percaya Diri', c: '#0ea5e9' },
+          { q: 'Q10', s: 1.96, nature: 'neg', desc: 'Beban Pembelajaran', c: '#f43f5e' }
+        ];
+
+        document.write(items.map(it => {
+          const h = (it.s / 5.0) * 380;
+          return `
+            <div class="bar-col">
+              <span class="bar-val">${it.s.toFixed(2)}</span>
+              <div class="bar" style="height: ${h}px; background: ${it.c};"></div>
+              <span class="bar-label">${it.q}</span>
+              <span class="bar-desc">${it.desc}</span>
+            </div>
+          `;
+        }).join(''));
+      </script>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-box" style="background: #0ea5e9;"></div> Pernyataan Positif (Makin tinggi makin baik, rata-rata: 4,63)</div>
+    <div class="legend-item"><div class="legend-box" style="background: #f43f5e;"></div> Pernyataan Negatif (Makin rendah makin baik, rata-rata: 1,58)</div>
+  </div>
+</body>
+</html>

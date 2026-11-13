@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Search, Pencil, Trash2, Package, Tag, ArrowLeft, X } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import UIModal from '../components/UIModal'
 
 export default function ProductManagement({ onBack, onEditProduct, onAddProduct, hideHeader = false }) {
   const [activeSection, setActiveSection] = useState(null) // null = main menu, 'products', 'categories'
@@ -12,6 +13,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
   // Category Modal State
   const [isCatModalOpen, setIsCatModalOpen] = useState(false)
   const [newCatName, setNewCatName] = useState('')
+  const [modalConfig, setModalConfig] = useState(null)
 
   useEffect(() => {
     fetchData()
@@ -33,41 +35,107 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
     }
   }
 
-  const handleDeleteMenu = async (id) => {
-    if (!window.confirm('Yakin ingin menghapus produk ini?')) return
-    try {
-      await fetchWithAuth(`/api/menus/${id}`, { method: 'DELETE' })
-      fetchData()
-    } catch (e) {
-      alert('Gagal menghapus produk')
-    }
+  const handleDeleteMenu = (id, menuName) => {
+    setModalConfig({
+      type: 'confirm',
+      title: 'Hapus Produk',
+      message: `Apakah Anda yakin ingin menghapus produk "${menuName}"?`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        setModalConfig(null)
+        try {
+          const res = await fetchWithAuth(`/api/menus/${id}`, { method: 'DELETE' })
+          if (res.ok) {
+            fetchData()
+          } else {
+            setModalConfig({
+              type: 'danger',
+              title: 'Gagal Hapus',
+              message: 'Tidak dapat menghapus produk dari database.',
+              confirmText: 'Tutup',
+              onConfirm: () => setModalConfig(null)
+            })
+          }
+        } catch (e) {
+          setModalConfig({
+            type: 'danger',
+            title: 'Kesalahan Jaringan',
+            message: 'Gagal menghubungi server.',
+            confirmText: 'Tutup',
+            onConfirm: () => setModalConfig(null)
+          })
+        }
+      },
+      onCancel: () => setModalConfig(null)
+    })
   }
 
   const handleAddCategory = async () => {
-    if (!newCatName) return
+    if (!newCatName.trim()) return
     try {
       const res = await fetchWithAuth('/api/categories', {
         method: 'POST',
-        body: JSON.stringify({ name: newCatName })
+        body: JSON.stringify({ name: newCatName.trim() })
       })
       if (res.ok) {
         setNewCatName('')
         setIsCatModalOpen(false)
         fetchData()
+      } else {
+        setModalConfig({
+          type: 'danger',
+          title: 'Gagal Tambah Kategori',
+          message: 'Tidak dapat menambahkan kategori baru.',
+          confirmText: 'Tutup',
+          onConfirm: () => setModalConfig(null)
+        })
       }
     } catch (e) {
-      alert('Gagal menambah kategori')
+      setModalConfig({
+        type: 'danger',
+        title: 'Kesalahan Jaringan',
+        message: 'Gagal menghubungi server.',
+        confirmText: 'Tutup',
+        onConfirm: () => setModalConfig(null)
+      })
     }
   }
 
-  const handleDeleteCategory = async (id) => {
-    if (!window.confirm('Hapus kategori ini? Produk di dalamnya akan kehilangan kategori.')) return
-    try {
-      await fetchWithAuth(`/api/categories/${id}`, { method: 'DELETE' })
-      fetchData()
-    } catch (e) {
-      alert('Gagal menghapus kategori')
-    }
+  const handleDeleteCategory = (id, catName) => {
+    setModalConfig({
+      type: 'confirm',
+      title: 'Hapus Kategori',
+      message: `Hapus kategori "${catName}"? Produk di dalamnya akan kehilangan kategori.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        setModalConfig(null)
+        try {
+          const res = await fetchWithAuth(`/api/categories/${id}`, { method: 'DELETE' })
+          if (res.ok) {
+            fetchData()
+          } else {
+            setModalConfig({
+              type: 'danger',
+              title: 'Gagal Hapus Kategori',
+              message: 'Tidak dapat menghapus kategori ini.',
+              confirmText: 'Tutup',
+              onConfirm: () => setModalConfig(null)
+            })
+          }
+        } catch (e) {
+          setModalConfig({
+            type: 'danger',
+            title: 'Kesalahan Jaringan',
+            message: 'Gagal menghubungi server.',
+            confirmText: 'Tutup',
+            onConfirm: () => setModalConfig(null)
+          })
+        }
+      },
+      onCancel: () => setModalConfig(null)
+    })
   }
 
   // ─── Products List View ───
@@ -159,7 +227,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
                   <button onClick={() => onEditProduct(menu)} className="p-3 bg-gray-50 text-gray-400 hover:text-[#001D3D] hover:bg-blue-50 rounded-xl transition-all">
                     <Pencil size={18} />
                   </button>
-                  <button onClick={() => handleDeleteMenu(menu.id_menu)} className="p-3 bg-gray-50 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all">
+                  <button onClick={() => handleDeleteMenu(menu.id_menu, menu.name)} className="p-3 bg-gray-50 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all">
                     <Trash2 size={18} />
                   </button>
                 </div>
@@ -168,6 +236,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
           })
           )}
         </div>
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     )
   }
@@ -212,7 +281,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
                     <p className="font-black text-sm text-gray-900 uppercase tracking-tight">{cat.name}</p>
                     <p className="text-[11px] font-bold text-gray-400 mt-0.5">{menuCount} Produk Terdaftar</p>
                   </div>
-                  <button onClick={() => handleDeleteCategory(cat.id_category)} className="p-3 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all">
+                  <button onClick={() => handleDeleteCategory(cat.id_category, cat.name)} className="p-3 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all">
                     <Trash2 size={18} />
                   </button>
                 </div>
@@ -223,16 +292,16 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
 
         {/* Custom Category Modal */}
         {isCatModalOpen && (
-          <div className="fixed inset-0 bg-black/60 z-[300] flex items-center justify-center p-6 backdrop-blur-sm animate-in fade-in duration-200">
-             <div className="bg-white rounded-[2.5rem] w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
-                <div className="p-8">
-                   <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mb-6">
-                      <Tag size={32} className="text-[#001D3D]" />
+          <div className="fixed inset-0 bg-black/60 z-[300] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm animate-in fade-in duration-200">
+             <div className="bg-white rounded-3xl sm:rounded-[2.5rem] w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+                <div className="p-6 sm:p-8">
+                   <div className="w-14 h-14 sm:w-16 sm:h-16 bg-blue-50 rounded-2xl flex items-center justify-center mb-5">
+                      <Tag size={28} className="text-[#001D3D]" />
                    </div>
-                   <h3 className="font-black text-xl text-gray-900 mb-2 tracking-tight">Kategori Baru</h3>
-                   <p className="text-xs text-gray-400 font-medium mb-8 leading-relaxed">Berikan nama kategori untuk memudahkan pengelompokan menu Anda.</p>
+                   <h3 className="font-black text-lg sm:text-xl text-gray-900 mb-1.5 tracking-tight">Kategori Baru</h3>
+                   <p className="text-xs text-gray-400 font-medium mb-6 leading-relaxed">Berikan nama kategori untuk memudahkan pengelompokan menu Anda.</p>
                    
-                   <div className="space-y-6">
+                   <div className="space-y-5">
                       <div>
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2 px-1">Nama Kategori</label>
                         <input 
@@ -241,15 +310,15 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
                           value={newCatName} 
                           onChange={e => setNewCatName(e.target.value)}
                           placeholder="Contoh: Paket Hemat"
-                          className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 text-sm font-bold outline-none focus:bg-white focus:border-[#001D3D] transition-all"
+                          className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-3.5 sm:p-4 text-sm font-bold outline-none focus:bg-white focus:border-[#001D3D] transition-all"
                         />
                       </div>
                       
                       <div className="flex gap-3 pt-2">
-                        <button onClick={() => setIsCatModalOpen(false)} className="flex-1 py-4 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 transition-colors">
+                        <button onClick={() => setIsCatModalOpen(false)} className="flex-1 py-3.5 sm:py-4 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 transition-colors">
                           BATAL
                         </button>
-                        <button onClick={handleAddCategory} className="flex-[2] py-4 bg-[#001D3D] text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl shadow-blue-900/10 active:scale-95 transition-all">
+                        <button onClick={handleAddCategory} className="flex-[2] py-3.5 sm:py-4 bg-[#001D3D] text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl shadow-blue-900/10 active:scale-95 transition-all">
                           SIMPAN
                         </button>
                       </div>
@@ -258,6 +327,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
              </div>
           </div>
         )}
+        {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
       </div>
     )
   }
@@ -274,7 +344,7 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
         </header>
       )}
 
-      <div className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-4">
+      <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-6 space-y-4 max-w-2xl mx-auto w-full">
         <MenuCard
           label="Daftar Produk"
           info={`${menus.length} Produk`}
@@ -290,10 +360,11 @@ export default function ProductManagement({ onBack, onEditProduct, onAddProduct,
           color="bg-blue-500"
         />
         
-        <div className="mt-12 text-center opacity-30">
+        <div className="mt-8 sm:mt-12 text-center opacity-30">
            <p className="text-[10px] font-black uppercase tracking-[0.3em]">Pengaturan Katalog</p>
         </div>
       </div>
+      {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
     </div>
   )
 }
@@ -302,15 +373,15 @@ function MenuCard({ label, info, icon, onClick, color }) {
   return (
     <button
       onClick={onClick}
-      className="w-full bg-white rounded-[2.5rem] border border-gray-100 p-8 text-left shadow-sm hover:shadow-xl hover:border-blue-100 transition-all group flex items-center justify-between"
+      className="w-full bg-white rounded-2xl sm:rounded-[2.5rem] border border-gray-100 p-5 sm:p-8 text-left shadow-sm hover:shadow-xl hover:border-blue-100 transition-all group flex items-center justify-between"
     >
-      <div className="flex items-center gap-6">
-        <div className={`w-16 h-16 ${color} rounded-[1.5rem] flex items-center justify-center text-white shadow-lg shadow-blue-900/10 group-hover:scale-110 transition-transform`}>
+      <div className="flex items-center gap-4 sm:gap-6">
+        <div className={`w-12 h-12 sm:w-16 sm:h-16 ${color} rounded-xl sm:rounded-[1.5rem] flex items-center justify-center text-white shadow-lg shadow-blue-900/10 group-hover:scale-105 transition-transform`}>
           {icon}
         </div>
         <div>
-          <h3 className="font-black text-lg text-gray-900 tracking-tight">{label}</h3>
-          <p className="text-[11px] font-black text-gray-300 uppercase tracking-widest mt-1">{info}</p>
+          <h3 className="font-black text-base sm:text-lg text-gray-900 tracking-tight">{label}</h3>
+          <p className="text-[10px] sm:text-[11px] font-black text-gray-300 uppercase tracking-widest mt-0.5 sm:mt-1">{info}</p>
         </div>
       </div>
       <ChevronRight size={20} className="text-gray-200 group-hover:text-gray-400 transition-colors" />

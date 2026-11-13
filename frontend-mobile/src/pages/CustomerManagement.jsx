@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, Plus, Search, Pencil, Trash2, User, Phone, Mail, MapPin, X } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import UIModal from '../components/UIModal'
 
 export default function CustomerManagement({ onBack, hideHeader = false }) {
   const [customers, setCustomers] = useState([])
@@ -9,6 +10,7 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
   const [showForm, setShowForm] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', notes: '' })
+  const [modalConfig, setModalConfig] = useState(null)
 
   useEffect(() => {
     fetchCustomers()
@@ -27,7 +29,16 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
   }
 
   const handleSubmit = async () => {
-    if (!form.name.trim()) return alert('Nama pelanggan wajib diisi')
+    if (!form.name.trim()) {
+      setModalConfig({
+        type: 'warning',
+        title: 'Perhatian',
+        message: 'Nama pelanggan wajib diisi sebelum menyimpan.',
+        confirmText: 'Mengerti',
+        onConfirm: () => setModalConfig(null)
+      })
+      return
+    }
     try {
       const url = editingCustomer
         ? `/api/customers/${editingCustomer.id_customer}`
@@ -43,9 +54,23 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
         setEditingCustomer(null)
         setForm({ name: '', phone: '', email: '', address: '', notes: '' })
         fetchCustomers()
+      } else {
+        setModalConfig({
+          type: 'danger',
+          title: 'Gagal Menyimpan',
+          message: 'Terjadi kesalahan saat menyimpan data pelanggan.',
+          confirmText: 'Tutup',
+          onConfirm: () => setModalConfig(null)
+        })
       }
     } catch (e) {
-      alert('Gagal menyimpan pelanggan')
+      setModalConfig({
+        type: 'danger',
+        title: 'Kesalahan Jaringan',
+        message: 'Gagal menghubungi server.',
+        confirmText: 'Tutup',
+        onConfirm: () => setModalConfig(null)
+      })
     }
   }
 
@@ -61,14 +86,40 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
     setShowForm(true)
   }
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Yakin ingin menghapus pelanggan ini?')) return
-    try {
-      await fetchWithAuth(`/api/customers/${id}`, { method: 'DELETE' })
-      fetchCustomers()
-    } catch (e) {
-      alert('Gagal menghapus pelanggan')
-    }
+  const handleDelete = (id, customerName) => {
+    setModalConfig({
+      type: 'confirm',
+      title: 'Hapus Pelanggan',
+      message: `Apakah Anda yakin ingin menghapus data pelanggan "${customerName}"?`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        setModalConfig(null)
+        try {
+          const res = await fetchWithAuth(`/api/customers/${id}`, { method: 'DELETE' })
+          if (res.ok) {
+            fetchCustomers()
+          } else {
+            setModalConfig({
+              type: 'danger',
+              title: 'Gagal Hapus',
+              message: 'Tidak dapat menghapus pelanggan dari sistem.',
+              confirmText: 'Tutup',
+              onConfirm: () => setModalConfig(null)
+            })
+          }
+        } catch (e) {
+          setModalConfig({
+            type: 'danger',
+            title: 'Kesalahan Jaringan',
+            message: 'Gagal menghubungi server.',
+            confirmText: 'Tutup',
+            onConfirm: () => setModalConfig(null)
+          })
+        }
+      },
+      onCancel: () => setModalConfig(null)
+    })
   }
 
   const filtered = customers.filter(c => {
@@ -163,7 +214,7 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
                     <button onClick={() => handleEdit(customer)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
                       <Pencil size={16} />
                     </button>
-                    <button onClick={() => handleDelete(customer.id_customer)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                    <button onClick={() => handleDelete(customer.id_customer, customer.name)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -179,8 +230,8 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
 
       {/* Form Bottom Sheet */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end justify-center" onClick={() => setShowForm(false)}>
-          <div className="bg-white rounded-t-3xl w-full max-w-md p-6 space-y-4 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm animate-in fade-in" onClick={() => setShowForm(false)}>
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md p-6 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl animate-in slide-in-from-bottom sm:zoom-in-95" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center">
               <h3 className="font-black text-base">{editingCustomer ? 'Edit Pelanggan' : 'Tambah Pelanggan'}</h3>
               <button onClick={() => setShowForm(false)} className="p-1 text-gray-400 hover:text-gray-600"><X size={22} /></button>
@@ -203,6 +254,8 @@ export default function CustomerManagement({ onBack, hideHeader = false }) {
           </div>
         </div>
       )}
+
+      {modalConfig && <UIModal {...modalConfig} isOpen={!!modalConfig} />}
     </div>
   )
 }

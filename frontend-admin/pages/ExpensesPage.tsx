@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { API_URL, EXPENSE_CATEGORIES } from '../constants';
+import { EXPENSE_CATEGORIES } from '../constants';
+import { fetchWithAuth } from '../api';
 import Button from '../components/Button';
 import Modal from '../components/Modal';
 import { Search, Plus, Trash2, Calendar, Receipt, DollarSign, Wallet, RefreshCw } from 'lucide-react';
@@ -16,7 +17,7 @@ const ExpensesPage: React.FC = () => {
   const fetchExpenses = async () => {
     setIsRefreshing(true);
     try {
-      const res = await fetch(`${API_URL}/api/expenses`);
+      const res = await fetchWithAuth('/api/expenses');
       if (res.ok) setExpenses(await res.json());
     } catch (err) {
       console.error('Fetch error', err);
@@ -49,9 +50,8 @@ const ExpensesPage: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/api/expenses`, {
+      const res = await fetchWithAuth('/api/expenses', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           description: `${form.category ? `[${form.category}] ` : ''}${form.description}`,
           amount: Number(form.amount),
@@ -62,6 +62,9 @@ const ExpensesPage: React.FC = () => {
         setIsModalOpen(false);
         setForm({ description: '', amount: '', category: '', date: new Date().toISOString().split('T')[0] });
         fetchExpenses();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Gagal menyimpan pengeluaran');
       }
     } catch (err) {
       alert('Gagal menyimpan pengeluaran');
@@ -71,8 +74,13 @@ const ExpensesPage: React.FC = () => {
   const handleDelete = async (id: number) => {
     if (!window.confirm('Hapus pencatatan pengeluaran ini?')) return;
     try {
-      const res = await fetch(`${API_URL}/api/expenses/${id}`, { method: 'DELETE' });
-      if (res.ok) fetchExpenses();
+      const res = await fetchWithAuth(`/api/expenses/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        fetchExpenses();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Gagal menghapus pengeluaran');
+      }
     } catch (err) {
       alert('Gagal menghapus');
     }

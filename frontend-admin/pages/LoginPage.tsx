@@ -29,20 +29,20 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Login gagal');
+        setError(data.error || 'Login gagal. Periksa username dan password.');
         return;
       }
+
+      // Check role strictly: cashier is NOT allowed to login to admin dashboard
+      if (data.user.role !== 'admin') {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setError('Akses Ditolak: Akun kasir tidak dapat login ke Dashboard Admin. Dashboard ini khusus untuk Administrator.');
+        return;
+      }
+
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
-      
-      // Redirect logic for cashier
-      if (data.user.role === 'cashier' || data.user.role === 'staff') {
-        setError('Dialihkan ke POS Kasir...');
-        setTimeout(() => {
-          window.location.href = 'https://soto-mobile.vercel.app';
-        }, 1000);
-        return;
-      }
 
       onLogin(data.token, data.user);
     } catch (err) {

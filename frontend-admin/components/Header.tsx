@@ -25,17 +25,17 @@ const Header: React.FC<HeaderProps> = ({ toggleSidebar, pageTitle, onLogout, use
 
   return (
     <header className="sticky top-0 z-20 backdrop-blur-xl bg-white/70 border-b border-white/50 shadow-[0_4px_30px_rgba(0,0,0,0.02)]">
-      <div className="flex items-center justify-between h-20 px-6 lg:px-10 mx-auto">
-        <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between h-16 sm:h-20 px-4 sm:px-6 lg:px-10 mx-auto">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
-            className="p-2 -ml-2 rounded-xl text-gray-500 hover:bg-white hover:text-emerald-600 hover:shadow-sm transition-all focus:outline-none"
+            className="p-2 -ml-2 rounded-xl text-gray-500 hover:bg-white hover:text-emerald-600 hover:shadow-sm transition-all focus:outline-none shrink-0"
             onClick={toggleSidebar}
             aria-label="Menu"
           >
-            <Menu size={24} />
+            <Menu size={22} className="sm:w-6 sm:h-6" />
           </button>
-          <div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent tracking-tight">{pageTitle}</h1>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent tracking-tight truncate max-w-[180px] sm:max-w-none">{pageTitle}</h1>
             <p className="text-xs font-medium text-gray-400 mt-0.5 hidden sm:block">Overview & Manajemen Sistem POS</p>
           </div>
         </div>

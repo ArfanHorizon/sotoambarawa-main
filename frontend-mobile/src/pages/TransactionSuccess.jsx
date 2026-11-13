@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, Share2, Printer, PlusCircle } from 'lucide-react'
+import { CheckCircle2, Share2, Printer, PlusCircle, CloudOff } from 'lucide-react'
 import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptModal'
 
 export default function TransactionSuccess({ transaction, onNewOrder }) {
@@ -11,6 +11,12 @@ export default function TransactionSuccess({ transaction, onNewOrder }) {
   const handlePrint = () => {
     window.print();
   };
+
+  const displayOrderNo = transaction.orderNo 
+    ? transaction.orderNo 
+    : (typeof transaction.id_transaction === 'number'
+        ? `TRX-${new Date().toLocaleDateString('id-ID', {day:'2-digit', month:'2-digit', year:'2-digit'}).replace(/\//g,'')}${transaction.id_transaction}`
+        : transaction.id_transaction)
 
   return (
     <div className="flex flex-col h-screen w-full bg-white text-gray-900 font-sans relative overflow-hidden">
@@ -24,7 +30,7 @@ export default function TransactionSuccess({ transaction, onNewOrder }) {
 
       <main className="flex-1 flex flex-col items-center justify-center px-6 text-center no-print">
         {/* Success Icon Animation Placeholder */}
-        <div className="relative mb-10">
+        <div className="relative mb-6">
           <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center animate-bounce">
             <CheckCircle2 size={48} className="text-green-500" />
           </div>
@@ -32,16 +38,26 @@ export default function TransactionSuccess({ transaction, onNewOrder }) {
           <div className="absolute -bottom-1 -left-3 w-3 h-3 bg-green-200 rounded-full animate-ping"></div>
         </div>
 
-        <h1 className="text-2xl font-black text-gray-900 mb-8 tracking-tight">Transaksi Sukses!</h1>
+        <h1 className="text-2xl font-black text-gray-900 mb-4 tracking-tight">Transaksi Sukses!</h1>
+
+        {transaction.isOffline && (
+          <div className="mb-6 px-4 py-3 bg-amber-50 border border-amber-200 rounded-2xl text-left flex items-start gap-3 w-full max-w-sm shadow-sm">
+            <CloudOff size={18} className="text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-black text-amber-900 leading-tight">Tersimpan di Antrean Offline</p>
+              <p className="text-[11px] text-amber-700/90 mt-0.5 leading-snug">
+                Transaksi disimpan aman di perangkat dan otomatis disinkronkan ke server saat internet kembali aktif.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Transaction Info Card */}
         <div className="w-full bg-gray-50 rounded-2xl p-6 space-y-4 shadow-sm border border-gray-100">
           <div className="flex justify-between items-center text-sm">
             <span className="text-gray-400 font-bold uppercase tracking-widest text-[10px]">No. Order</span>
             <span className="text-gray-700 font-black tracking-tight">
-              {transaction.id_transaction 
-                ? `TRX-${new Date().toLocaleDateString('id-ID', {day:'2-digit', month:'2-digit', year:'2-digit'}).replace(/\//g,'')}${transaction.id_transaction}` 
-                : transaction.orderNo}
+              {displayOrderNo}
             </span>
           </div>
           <div className="flex justify-between items-center text-sm">

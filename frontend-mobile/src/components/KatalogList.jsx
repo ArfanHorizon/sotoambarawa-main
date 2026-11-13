@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Search, LayoutGrid, List, X, Pencil, ChevronDown, ArrowUpDown, Tag, Package, Plus } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
 
@@ -163,10 +164,10 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
         </div>
 
         {/* Categories Carousel */}
-        <div className="flex flex-nowrap gap-3 px-5 py-6 overflow-x-auto no-scrollbar">
+        <div className="flex flex-nowrap gap-2 sm:gap-3 px-4 sm:px-5 py-3 sm:py-4 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setSelectedCategoryId(null)}
-            className={`shrink-0 px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`shrink-0 px-4 sm:px-6 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${
               selectedCategoryId === null 
                 ? 'bg-[#001D3D] text-white shadow-xl shadow-blue-900/20' 
                 : 'bg-gray-50 text-gray-400 hover:bg-gray-100'
@@ -198,11 +199,11 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 bg-transparent">
         {/* Filters & Sorting Info */}
-        <div className="flex items-center justify-between mb-6">
-           <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between mb-4 sm:mb-6">
+           <div className="relative flex items-center gap-2">
               <button 
                 onClick={() => setIsSortOpen(!isSortOpen)}
-                className="flex items-center gap-2 px-4 py-2 bg-gray-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-gray-500 hover:bg-gray-100 transition-all border border-transparent active:border-gray-200"
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-gray-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-gray-500 hover:bg-gray-100 transition-all border border-transparent active:border-gray-200"
               >
                 <ArrowUpDown size={12} />
                 {activeSortLabel}
@@ -210,7 +211,7 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
               </button>
               
               {isSortOpen && (
-                <div className="absolute left-5 top-[180px] z-[100] w-56 bg-white rounded-[2rem] shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200">
+                <div className="absolute left-0 top-full mt-2 z-[100] w-56 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200">
                    <div className="p-4 border-b border-gray-50 bg-gray-50/50">
                       <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Urutkan Berdasarkan</p>
                    </div>
@@ -246,7 +247,7 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
              <p className="text-sm font-black text-gray-300 uppercase tracking-widest">Katalog Kosong</p>
           </div>
         ) : (
-          <div className={viewMode === 'grid' ? "grid grid-cols-3 sm:grid-cols-4 gap-3" : "space-y-4"}>
+          <div className={viewMode === 'grid' ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5" : "space-y-3"}>
             {sorted.map(menu => {
               const vars = getMenuVariants(menu);
               const hasVars = Boolean(menu.hasVariants || vars.length > 0) && vars.length > 0;
@@ -270,13 +271,13 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
       </div>
 
       {/* Variant Selection Modal (Matching Image 2) */}
-      {selectedVariantMenu && (
+      {selectedVariantMenu && createPortal(
         <div 
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
           onClick={() => setSelectedVariantMenu(null)}
         >
           <div 
-            className="w-full max-w-md bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] p-6 shadow-2xl space-y-5 animate-in slide-in-from-bottom-8 duration-300 max-h-[85vh] flex flex-col"
+            className="w-full max-w-md bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] p-6 pb-8 shadow-2xl space-y-5 animate-in slide-in-from-bottom-8 duration-300 max-h-[85vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -320,7 +321,7 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
             </div>
 
             {/* Variant List */}
-            <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-gray-100 -mx-2 px-2">
+            <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-gray-100 -mx-2 px-2 pb-6">
               {getMenuVariants(selectedVariantMenu).map((v) => {
                 const varPrice = variantOrderType === 'takeaway'
                   ? (v.priceTakeaway || v.price)
@@ -354,7 +355,8 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
               })}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

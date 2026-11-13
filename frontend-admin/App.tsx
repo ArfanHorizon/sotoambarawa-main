@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage';
 import CustomersPage from './pages/CustomersPage';
 import SettingsPage from './pages/SettingsPage';
 import OnlineOrdersPage from './pages/OnlineOrdersPage';
+import { isTokenExpired } from './api';
 
 export type Page = 
   'dashboard' | 
@@ -53,9 +54,17 @@ interface UserInfo {
 }
 
 const App: React.FC = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [currentUser, setCurrentUser] = useState<UserInfo | null>(null);
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    return Boolean(localStorage.getItem('token') && localStorage.getItem('user'));
+  });
+  const [currentUser, setCurrentUser] = useState<UserInfo | null>(() => {
+    try { return JSON.parse(localStorage.getItem('user') || ''); } catch { return null; }
+  });
+  const [currentPage, setCurrentPage] = useState<Page>(() => {
+    const p = new URLSearchParams(window.location.search).get('page');
+    if (p && pageConfig[p as Page]) return p as Page;
+    return 'dashboard';
+  });
   const [isSidebarOpen, setSidebarOpen] = useState<boolean>(true);
 
   // Auto-close sidebar on mobile on initial load
@@ -65,23 +74,71 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Query parameter navigation
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const p = params.get('page');
+    if (p && pageConfig[p as Page]) {
+      setCurrentPage(p as Page);
+    }
+  }, []);
+
   // Check for existing session on mount
   useEffect(() => {
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     if (token && userStr) {
+      if (isTokenExpired(token)) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setIsAuthenticated(false);
+        setCurrentUser(null);
+        return;
+      }
       try {
         const user = JSON.parse(userStr);
+        // Strictly allow only admin users into dashboard
+        if (user.role !== 'admin') {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          setIsAuthenticated(false);
+          setCurrentUser(null);
+          return;
+        }
         setCurrentUser(user);
         setIsAuthenticated(true);
       } catch {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        setIsAuthenticated(false);
+        setCurrentUser(null);
       }
+    } else {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
     }
   }, []);
 
+  // Listen for admin session expiration
+  useEffect(() => {
+    const handleExpired = () => {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+    };
+    window.addEventListener('admin:session-expired', handleExpired);
+    return () => window.removeEventListener('admin:session-expired', handleExpired);
+  }, []);
+
   const handleLogin = useCallback((token: string, user: UserInfo) => {
+    if (user.role !== 'admin') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      return;
+    }
     setCurrentUser(user);
     setIsAuthenticated(true);
     setCurrentPage('dashboard');
