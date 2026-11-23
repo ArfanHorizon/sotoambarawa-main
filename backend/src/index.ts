@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { notificationService, addSseClient, removeSseClient } from './services/notificationService';
+import { handleTelegramUpdate, startTelegramPolling, sendDailySummary } from './services/telegramBotService';
 
 dotenv.config();
 
@@ -678,6 +679,17 @@ app.post('/api/transactions', async (req, res) => {
       }));
     }
 
+    // Notifikasi penjualan ke Telegram & Discord
+    await notificationService.sendSaleAlert({
+      orderNo: transaction.orderNo,
+      customerName: transaction.customerName,
+      paymentType: transaction.paymentType,
+      orderType: transaction.orderType,
+      totalAmount: transaction.totalAmount,
+      queueNo: transaction.queueNo,
+      items: transaction.items
+    });
+
     res.json(transaction);
 
   } catch (error: any) {
@@ -1309,6 +1321,18 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
       }
     }
 
+    if (shouldDeductStock) {
+      await notificationService.sendSaleAlert({
+        orderNo: updated.orderNo,
+        customerName: updated.customerName,
+        paymentType: updated.paymentType,
+        orderType: updated.orderType,
+        totalAmount: updated.totalAmount,
+        queueNo: updated.queueNo,
+        items: updated.items
+      });
+    }
+
     res.json(updated);
   } catch (error) {
     console.error("Status Update Error:", error);
@@ -1559,6 +1583,16 @@ app.post('/api/open-bills/:id/pay', authenticateToken, async (req: any, res: any
       }));
     }
 
+    await notificationService.sendSaleAlert({
+      orderNo: updated.orderNo,
+      customerName: updated.customerName,
+      paymentType: updated.paymentType,
+      orderType: updated.orderType,
+      totalAmount: updated.totalAmount,
+      queueNo: updated.queueNo,
+      items: updated.items
+    });
+
     res.json(updated);
   } catch (error: any) {
     console.error('Failed to settle open bill:', error);
@@ -1795,10 +1829,53 @@ app.post('/api/alerts/test', authenticateToken, isAdmin, async (req: any, res: a
   }
 });
 
+// Telegram webhook (untuk deployment serverless/Vercel). Di lokal bot memakai long polling otomatis.
+app.post('/api/telegram/webhook', async (req: any, res: any) => {
+  try {
+    await handleTelegramUpdate(req.body);
+  } catch (e) {
+    console.error('[TELEGRAM WEBHOOK]', e);
+  }
+  res.sendStatus(200);
+});
+
+app.post('/api/telegram/set-webhook', authenticateToken, isAdmin, async (req: any, res: any) => {
+  const { url } = req.body || {};
+  const { telegramToken } = await (await import('./services/notificationService')).getNotificationConfig();
+  if (!telegramToken || !url) return res.status(400).json({ error: 'Token Telegram atau URL belum diisi' });
+  const r = await fetch(`https://api.telegram.org/bot${telegramToken}/setWebhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: `${String(url).replace(/\/$/, '')}/api/telegram/webhook`, allowed_updates: ['message', 'callback_query'] })
+  });
+  res.json(await r.json().catch(() => ({})));
+});
+
+app.post('/api/reports/send-daily', authenticateToken, isAdmin, async (req: any, res: any) => {
+  try {
+    await sendDailySummary((text, title) => notificationService.sendReport(text, title));
+    res.json({ message: 'Laporan penjualan hari ini terkirim ke Telegram & Discord' });
+  } catch (e) {
+    res.status(500).json({ error: 'Gagal mengirim laporan harian' });
+  }
+});
+
 if (process.env.NODE_ENV !== 'production') {
   app.listen(PORT, () => {
     console.log(`Backend API listening on http://localhost:${PORT}`);
   });
+
+  // Bot owner Telegram (long polling) + laporan harian otomatis pukul 21:00
+  startTelegramPolling().catch(console.error);
+  let lastDailyKey = '';
+  setInterval(() => {
+    const now = new Date();
+    const key = now.toISOString().slice(0, 10);
+    if (now.getHours() === 21 && now.getMinutes() === 0 && lastDailyKey !== key) {
+      lastDailyKey = key;
+      sendDailySummary((text, title) => notificationService.sendReport(text, title)).catch(console.error);
+    }
+  }, 30000);
 }
 
 module.exports = app;

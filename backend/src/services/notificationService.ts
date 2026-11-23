@@ -29,7 +29,7 @@ function broadcastSseAlert(data: object) {
   console.log(`[SSE BROADCAST] Sent alert to ${sseClients.size} clients.`);
 }
 
-async function getNotificationConfig() {
+export async function getNotificationConfig() {
   const settings = await prisma.setting.findMany({
     where: { key: { in: ['telegram_bot_token', 'telegram_chat_id', 'discord_webhook_url'] } }
   });
@@ -483,6 +483,78 @@ ${itemLines}
       }
     } catch (e) {
       console.error('❌ NewOnlineOrderAlert Error:', e);
+    }
+  }
+
+  // ─── Notifikasi Penjualan Selesai (transaksi lunas) ──────────────────────
+  async sendSaleAlert(trx: { orderNo?: string | null; customerName?: string | null; paymentType?: string | null; orderType?: string | null; totalAmount: number; queueNo?: number | null; items: any[] }) {
+    try {
+      const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
+      const now = new Date();
+      const timeStr = now.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const itemLines = (trx.items || []).map(i => `• ${i.quantity}x ${i.menuName || i.name}`).join('\n');
+      const total = `Rp${Math.round(trx.totalAmount || 0).toLocaleString('id-ID')}`;
+      const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      if (telegramToken && telegramChatId) {
+        const msg = `💰 <b>PENJUALAN BARU</b>\n\n🧾 <code>${esc(trx.orderNo || '-')}</code>${trx.queueNo ? ` · Antrean #${trx.queueNo}` : ''}\n👤 ${esc(trx.customerName || 'Umum / Guest')}\n🍽️ ${esc(trx.orderType || '-')} · 💳 ${esc(trx.paymentType || '-')}\n\n${esc(itemLines)}\n\n<b>Total: ${total}</b>\n🕐 <i>${timeStr}</i>`;
+        await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: telegramChatId, text: msg, parse_mode: 'HTML' })
+        }).catch(e => console.error('[TELEGRAM SALE ❌]', e));
+      }
+
+      if (discordWebhook) {
+        await fetch(discordWebhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: '🍜 POS Soto Ambarawa',
+            embeds: [{
+              title: `💰 Penjualan Baru ${trx.orderNo || ''}`,
+              color: 0x10b981,
+              fields: [
+                { name: 'Pelanggan', value: trx.customerName || 'Umum / Guest', inline: true },
+                { name: 'Tipe / Bayar', value: `${trx.orderType || '-'} · ${trx.paymentType || '-'}`, inline: true },
+                { name: 'Total', value: `**${total}**`, inline: true },
+                { name: 'Menu', value: itemLines || '-' }
+              ],
+              footer: { text: 'Soto Bening Ambarawa • Penjualan' },
+              timestamp: now.toISOString()
+            }]
+          })
+        }).catch(e => console.error('[DISCORD SALE ❌]', e));
+      }
+    } catch (e) {
+      console.error('❌ SaleAlert Error:', e);
+    }
+  }
+
+  // ─── Kirim laporan teks (HTML Telegram) ke Telegram & Discord ──────────────
+  async sendReport(htmlText: string, title: string) {
+    const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
+    if (telegramToken && telegramChatId) {
+      await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: telegramChatId, text: htmlText, parse_mode: 'HTML' })
+      }).catch(e => console.error('[TELEGRAM REPORT ❌]', e));
+    }
+    if (discordWebhook) {
+      const plain = htmlText
+        .replace(/<b>(.*?)<\/b>/g, '**$1**')
+        .replace(/<i>(.*?)<\/i>/g, '*$1*')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      await fetch(discordWebhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: '🍜 POS Soto Ambarawa',
+          embeds: [{ title, description: plain.slice(0, 3900), color: 0x001d3d, timestamp: new Date().toISOString() }]
+        })
+      }).catch(e => console.error('[DISCORD REPORT ❌]', e));
     }
   }
 
