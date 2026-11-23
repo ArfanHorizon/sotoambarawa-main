@@ -38,11 +38,11 @@ export default defineConfig(({ mode }) => {
             ]
           },
           manifest: {
-            name: 'Admin Dasbor Soto Ambarawa',
-            short_name: 'Admin Soto',
-            description: 'Aplikasi manajemen dasbor Soto Ambarawa',
-            theme_color: '#10b981',
-            background_color: '#ffffff',
+            name: 'Admin Soto Bening Ambarawa',
+            short_name: 'Admin SBA',
+            description: 'Dashboard manajemen POS & laporan keuangan Soto Bening Ambarawa',
+            theme_color: '#001D3D',
+            background_color: '#f8fafc',
             display: 'standalone',
             icons: [
               { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },

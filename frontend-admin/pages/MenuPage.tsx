@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { API_URL } from '../constants';
 import { fetchWithAuth } from '../api';
+import { compressProductImage } from '../utils/imageCompress';
 import Button from '../components/Button';
 import Modal from '../components/Modal';
-import { Search, Plus, Edit2, Trash2, Package, Tag, AlertCircle, CheckCircle2, XCircle, Image as ImageIcon } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Package, Tag, AlertCircle, CheckCircle2, XCircle, Image as ImageIcon, Upload, X } from 'lucide-react';
 
 interface Menu {
   id_menu: number;
   name: string;
   categoryName: string;
   price: number;
+  costPrice?: number;
   priceTakeaway?: number | null;
   priceDelivery?: number | null;
   priceDineIn?: number | null;
@@ -29,8 +31,11 @@ const MenuPage: React.FC = () => {
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMenu, setEditingMenu] = useState<Menu | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageMeta, setImageMeta] = useState<{ sizeKB: number; originalSizeKB: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [form, setForm] = useState({
-    name: '', categoryName: 'Lainnya', price: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
+    name: '', categoryName: 'Lainnya', price: 0, costPrice: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
     trackStock: false, stock: 0, description: '', image: '',
     hasVariants: false, variants: [] as any[]
   });
@@ -81,6 +86,7 @@ const MenuPage: React.FC = () => {
 
   const handleOpenModal = (menu: Menu | null = null) => {
     setEditingMenu(menu);
+    setImageMeta(null);
     if (menu) {
       let parsedVariants: any[] = [];
       const rawVars = menu.variants;
@@ -98,6 +104,7 @@ const MenuPage: React.FC = () => {
         name: menu.name,
         categoryName: menu.categoryName || 'Lainnya',
         price: menu.price,
+        costPrice: menu.costPrice || 0,
         priceTakeaway: menu.priceTakeaway?.toString() || '',
         priceDelivery: menu.priceDelivery?.toString() || '',
         priceDineIn: menu.priceDineIn?.toString() || '',
@@ -110,7 +117,7 @@ const MenuPage: React.FC = () => {
       });
     } else {
       setForm({
-        name: '', categoryName: 'Lainnya', price: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
+        name: '', categoryName: 'Lainnya', price: 0, costPrice: 0, priceTakeaway: '', priceDelivery: '', priceDineIn: '',
         trackStock: false, stock: 0, description: '', image: '',
         hasVariants: false, variants: []
       });
@@ -118,11 +125,38 @@ const MenuPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const compressed = await compressProductImage(file, 600, 0.78);
+      const res = await fetchWithAuth('/api/upload/product-image', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl: compressed.dataUrl, filename: form.name || file.name })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setForm(prev => ({ ...prev, image: data.url }));
+        setImageMeta({ sizeKB: data.sizeKB || compressed.sizeKB, originalSizeKB: compressed.originalSizeKB });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Gagal mengunggah gambar');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Gagal memproses gambar');
+    } finally {
+      setUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const handleSave = async () => {
     const formattedVariants = form.hasVariants ? form.variants.map(v => ({
       id: v.id || `var_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       name: v.name?.trim() || '',
       price: Number(v.price || v.priceDineIn || 0),
+      costPrice: v.costPrice !== undefined && v.costPrice !== '' ? Number(v.costPrice) : Number(form.costPrice || 0),
       priceDineIn: Number(v.priceDineIn || v.price || 0),
       priceTakeaway: Number(v.priceTakeaway || v.price || 0),
       stock: v.stock !== null && v.stock !== undefined && v.stock !== '' ? Number(v.stock) : null
@@ -132,10 +166,15 @@ const MenuPage: React.FC = () => {
       ? formattedVariants[0].price
       : Number(form.price);
 
+    const primaryCostPrice = form.hasVariants && formattedVariants && formattedVariants.length > 0
+      ? formattedVariants[0].costPrice
+      : Number(form.costPrice || 0);
+
     const payload = {
       name: form.name,
       categoryName: form.categoryName,
       price: primaryPrice,
+      costPrice: primaryCostPrice,
       priceTakeaway: form.priceTakeaway ? Number(form.priceTakeaway) : null,
       priceDelivery: form.priceDelivery ? Number(form.priceDelivery) : null,
       priceDineIn: form.priceDineIn ? Number(form.priceDineIn) : null,
@@ -223,7 +262,8 @@ const MenuPage: React.FC = () => {
               <tr>
                 <th className="px-6 py-5 font-bold rounded-tl-3xl">Info Produk</th>
                 <th className="px-6 py-5 font-bold">Kategori</th>
-                <th className="px-6 py-5 font-bold">Harga Utama</th>
+                <th className="px-6 py-5 font-bold">Harga Modal (HPP)</th>
+                <th className="px-6 py-5 font-bold">Harga Jual & Margin</th>
                 <th className="px-6 py-5 font-bold">Inventaris</th>
                 <th className="px-6 py-5 font-bold text-center rounded-tr-3xl">Aksi</th>
               </tr>
@@ -253,8 +293,22 @@ const MenuPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-6 py-4">
+                    {(menu.costPrice || 0) > 0 ? (
+                      <span className="font-semibold text-gray-700">Rp {(menu.costPrice || 0).toLocaleString('id-ID')}</span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">Belum diisi</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-bold text-gray-900">Rp {menu.price.toLocaleString('id-ID')}</span>
+                      {(menu.costPrice || 0) > 0 && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md w-fit ${
+                          menu.price - (menu.costPrice || 0) >= 0 ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'
+                        }`}>
+                          Laba Rp {(menu.price - (menu.costPrice || 0)).toLocaleString('id-ID')} ({menu.price > 0 ? Math.round(((menu.price - (menu.costPrice || 0)) / menu.price) * 100) : 0}%)
+                        </span>
+                      )}
                       {menu.hasVariants && menu.variants && menu.variants.length > 0 ? (
                         <span className="text-[10px] text-blue-600 font-semibold bg-blue-50 px-2 py-0.5 rounded-md w-fit">
                           {menu.variants.length} Varian Menu
@@ -299,7 +353,7 @@ const MenuPage: React.FC = () => {
               ))}
               {filteredMenus.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="text-center py-16 text-gray-500">
+                  <td colSpan={6} className="text-center py-16 text-gray-500">
                     <div className="flex flex-col items-center">
                       <Package size={48} className="text-gray-200 mb-3" />
                       <p className="font-medium text-gray-600">Produk tidak ditemukan.</p>
@@ -336,8 +390,73 @@ const MenuPage: React.FC = () => {
               <textarea rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 shadow-sm resize-none" placeholder="Deskripsi menu untuk pelanggan..."></textarea>
             </div>
             <div>
-              <label className="block mb-1.5 text-sm font-semibold text-gray-700 flex items-center gap-1.5"><ImageIcon size={14} className="text-gray-400"/> URL Gambar</label>
-              <input type="url" value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} className="bg-white border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 shadow-sm" placeholder="https://example.com/image.jpg" />
+              <label className="block mb-1.5 text-sm font-semibold text-gray-700 flex items-center gap-1.5">
+                <ImageIcon size={14} className="text-gray-400"/> Foto Produk
+              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <div className="flex items-start gap-4">
+                <div
+                  onClick={() => !uploadingImage && fileInputRef.current?.click()}
+                  className="w-24 h-24 rounded-2xl bg-white border-2 border-dashed border-gray-200 hover:border-emerald-400 flex items-center justify-center overflow-hidden cursor-pointer relative shrink-0 group transition-all"
+                >
+                  {form.image ? (
+                    <>
+                      <img src={form.image} alt={form.name || 'Preview'} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setForm({ ...form, image: '' });
+                          setImageMeta(null);
+                        }}
+                        className="absolute top-1 right-1 w-6 h-6 bg-white/90 hover:bg-red-500 hover:text-white text-gray-600 rounded-full flex items-center justify-center shadow"
+                        title="Hapus Foto"
+                      >
+                        <X size={12} />
+                      </button>
+                    </>
+                  ) : uploadingImage ? (
+                    <div className="w-6 h-6 border-2 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" />
+                  ) : (
+                    <div className="text-center p-2">
+                      <Upload size={18} className="text-gray-400 mx-auto mb-1" />
+                      <span className="text-[10px] font-bold text-gray-400 block">Upload</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 space-y-2">
+                  <button
+                    type="button"
+                    disabled={uploadingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 hover:border-emerald-500 hover:text-emerald-600 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-xs disabled:opacity-50"
+                  >
+                    <Upload size={14} />
+                    {uploadingImage ? 'Mengompresi WebP...' : form.image ? 'Ganti Foto dari Perangkat' : 'Pilih Foto dari Perangkat'}
+                  </button>
+                  <p className="text-[11px] text-gray-500">
+                    Otomatis di-resize (maks 600px) &amp; dikompresi ke <b>WebP</b> agar hemat penyimpanan.
+                    {imageMeta && (
+                      <span className="ml-1 text-emerald-600 font-bold">
+                        ({imageMeta.sizeKB} KB{imageMeta.originalSizeKB > imageMeta.sizeKB ? ` dari ${imageMeta.originalSizeKB} KB` : ''})
+                      </span>
+                    )}
+                  </p>
+                  <input
+                    type="text"
+                    value={form.image.startsWith('data:image/') ? '' : form.image}
+                    onChange={e => setForm({ ...form, image: e.target.value })}
+                    className="bg-white border border-gray-200 text-gray-900 text-xs rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2"
+                    placeholder="Atau tempel URL gambar eksternal (opsional)..."
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -421,7 +540,7 @@ const MenuPage: React.FC = () => {
                           <Trash2 size={14} />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                         <input
                           type="text"
                           placeholder="Nama (misal: Dengan Nasi)"
@@ -433,6 +552,17 @@ const MenuPage: React.FC = () => {
                           }}
                           className="bg-gray-50 border border-gray-200 text-xs rounded-lg p-2 font-bold"
                           required
+                        />
+                        <input
+                          type="number"
+                          placeholder="Modal (HPP)"
+                          value={v.costPrice ?? ''}
+                          onChange={e => {
+                            const updated = [...form.variants];
+                            updated[i] = { ...updated[i], costPrice: e.target.value };
+                            setForm({ ...form, variants: updated });
+                          }}
+                          className="bg-amber-50/50 border border-amber-200 text-xs rounded-lg p-2 font-bold"
                         />
                         <input
                           type="number"
@@ -478,12 +608,27 @@ const MenuPage: React.FC = () => {
 
           {!form.hasVariants && (
             <div className="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100 space-y-4">
-              <h4 className="text-xs font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-2"><Tag size={14}/> Penetapan Harga</h4>
-              <div>
-                <label className="block mb-1.5 text-sm font-semibold text-gray-700">Harga Default / Utama <span className="text-red-500">*</span></label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-gray-500 text-sm font-bold">Rp</span>
-                  <input type="number" value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} className="bg-white border border-emerald-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 pl-10 shadow-sm font-bold" required />
+              <h4 className="text-xs font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-2"><Tag size={14}/> Penetapan Harga & Modal (HPP)</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block mb-1.5 text-sm font-semibold text-gray-700">Harga Modal / HPP per Porsi <span className="text-red-500">*</span></label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-amber-600 text-sm font-bold">Rp</span>
+                    <input type="number" min={0} value={form.costPrice} onChange={e => setForm({ ...form, costPrice: Number(e.target.value) })} className="bg-white border border-amber-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 block w-full p-2.5 pl-10 shadow-sm font-bold" placeholder="Misal: 8000" />
+                  </div>
+                  <p className="text-[11px] text-gray-500 mt-1">Hanya untuk laporan akuntansi (tidak tampil di kasir).</p>
+                </div>
+                <div>
+                  <label className="block mb-1.5 text-sm font-semibold text-gray-700">Harga Jual Utama <span className="text-red-500">*</span></label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-gray-500 text-sm font-bold">Rp</span>
+                    <input type="number" min={0} value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} className="bg-white border border-emerald-200 text-gray-900 text-sm rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 block w-full p-2.5 pl-10 shadow-sm font-bold" required />
+                  </div>
+                  {form.price > 0 && (
+                    <p className={`text-[11px] font-bold mt-1 ${form.price - form.costPrice >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                      Estimasi Laba Kotor: Rp {(form.price - form.costPrice).toLocaleString('id-ID')} ({Math.round(((form.price - form.costPrice) / form.price) * 100)}%)
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

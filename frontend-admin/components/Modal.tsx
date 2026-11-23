@@ -24,20 +24,20 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60 transition-opacity duration-300 ease-in-out"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ease-in-out"
       onClick={onClose}
       aria-modal="true"
       role="dialog"
     >
       <div
-        className="relative w-full max-w-lg p-6 mx-4 bg-white rounded-xl shadow-xl transform transition-all duration-300 ease-in-out"
+        className="relative w-full max-w-2xl max-h-[90dvh] flex flex-col bg-white rounded-2xl shadow-2xl transform transition-all duration-300 ease-in-out overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-200">
-          <h3 className="text-xl font-semibold text-gray-800">{title}</h3>
+        <div className="flex items-center justify-between px-5 py-4 sm:px-6 border-b border-gray-200 shrink-0 bg-white">
+          <h3 className="text-lg sm:text-xl font-bold text-gray-800">{title}</h3>
           <button
             type="button"
-            className="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ms-auto inline-flex justify-center items-center group"
+            className="text-gray-400 bg-transparent hover:bg-gray-100 hover:text-gray-900 rounded-lg text-sm p-1.5 ms-auto inline-flex justify-center items-center group"
             onClick={onClose}
             aria-label="Close modal"
           >
@@ -46,8 +46,8 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
             </svg>
           </button>
         </div>
-        <div>
-            {children}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+          {children}
         </div>
       </div>
     </div>

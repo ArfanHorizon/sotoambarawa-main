@@ -45,6 +45,11 @@ export default function StoreManagement({ onBack, hideHeader = false }) {
       if (res.ok) {
         setStoreConfig(prev => ({ ...prev, ...updates }))
         setActiveModal(null)
+      } else {
+        const err = await res.json().catch(() => ({}))
+        alert(err.error === 'Require Admin Role'
+          ? 'Hanya akun Admin yang dapat menyimpan perubahan pengaturan toko.'
+          : (err.error || 'Gagal menyimpan pengaturan'))
       }
     } catch (e) {
       alert('Gagal menyimpan pengaturan')

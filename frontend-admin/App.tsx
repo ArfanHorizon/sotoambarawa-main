@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import DashboardPage from './pages/DashboardPage';
@@ -66,6 +66,52 @@ const App: React.FC = () => {
     return 'dashboard';
   });
   const [isSidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  const pageHistoryRef = useRef<Page[]>(['dashboard']);
+  const currentPageRef = useRef<Page>(currentPage);
+  const isPoppingRef = useRef<boolean>(false);
+  const allowExitRef = useRef<boolean>(false);
+
+  // PWA Back Button Handler: kembali ke halaman sebelumnya & konfirmasi keluar di dashboard
+  useEffect(() => {
+    const prev = currentPageRef.current;
+    currentPageRef.current = currentPage;
+    if (!isAuthenticated) return;
+    if (isPoppingRef.current) {
+      isPoppingRef.current = false;
+      return;
+    }
+    if (prev !== currentPage) {
+      pageHistoryRef.current.push(currentPage);
+      window.history.pushState({ pwaPage: currentPage }, '', window.location.href);
+    }
+  }, [currentPage, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    window.history.replaceState({ pwaRoot: true, pwaPage: 'dashboard' }, '', window.location.href);
+    window.history.pushState({ pwaGuard: true, pwaPage: 'dashboard' }, '', window.location.href);
+
+    const handlePopState = () => {
+      if (allowExitRef.current) return;
+      if (currentPageRef.current !== 'dashboard') {
+        const stack = pageHistoryRef.current;
+        if (stack.length > 1) stack.pop();
+        const prevPage = stack[stack.length - 1] || 'dashboard';
+        isPoppingRef.current = true;
+        setCurrentPage(prevPage);
+        if (prevPage === 'dashboard') {
+          window.history.pushState({ pwaGuard: true, pwaPage: 'dashboard' }, '', window.location.href);
+        }
+      } else {
+        window.history.pushState({ pwaGuard: true, pwaPage: 'dashboard' }, '', window.location.href);
+        setShowExitModal(true);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isAuthenticated]);
 
   // Auto-close sidebar on mobile on initial load
   useEffect(() => {
@@ -183,6 +229,44 @@ const App: React.FC = () => {
           <PageComponent />
         </main>
       </div>
+
+      {/* PWA Exit Confirmation Modal */}
+      {showExitModal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setShowExitModal(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-gray-100 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-bold text-gray-900">Keluar dari Aplikasi?</h3>
+            <p className="text-sm text-gray-600">
+              Apakah Anda yakin ingin keluar dari Admin Dashboard Soto Bening Ambarawa?
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExitModal(false)}
+                className="px-4 py-2 rounded-xl text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+              >
+                Tidak
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  allowExitRef.current = true;
+                  setShowExitModal(false);
+                  window.history.go(-2);
+                }}
+                className="px-4 py-2 rounded-xl text-sm font-bold text-white bg-red-600 hover:bg-red-700 transition-colors"
+              >
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

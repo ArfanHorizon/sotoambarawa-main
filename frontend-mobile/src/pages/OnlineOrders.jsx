@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { ChevronLeft, CheckCircle, CheckCircle2, XCircle, User, RefreshCw, Package, Printer, Share2, PlusCircle, CreditCard, Wallet, QrCode, UtensilsCrossed, ShoppingBag, Delete } from 'lucide-react'
+import { ChevronLeft, CheckCircle, CheckCircle2, XCircle, User, RefreshCw, Package, Printer, Share2, PlusCircle, CreditCard, Wallet, QrCode, UtensilsCrossed, ShoppingBag, Delete, Search, Clock } from 'lucide-react'
 import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptModal'
 import { createPortal } from 'react-dom'
 import { fetchWithAuth, API } from '../utils/api'
@@ -30,6 +30,8 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
   const [selectedProvider, setSelectedProvider] = useState(null)
   const [showShareModal, setShowShareModal] = useState(false)
   const [modalConfig, setModalConfig] = useState(null)
+  const [statusTab, setStatusTab] = useState('all') // 'all' | 'pending' | 'confirmed'
+  const [searchQuery, setSearchQuery] = useState('')
   const pollRef = useRef(null)
 
   useEffect(() => {
@@ -54,8 +56,8 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
       })
       if (res.ok) {
         const data = await res.json()
-        if (status === 'completed') {
-          setCompletedOrder({...data, method: paymentType, received: data.totalAmount, change: 0,
+        if (paymentType) {
+          setCompletedOrder({...data, method: paymentType, received: Math.max(received, data.totalAmount), change: Math.max(0, received - data.totalAmount),
             total: data.totalAmount,
             timestamp: new Date().toLocaleString('id-ID',{day:'2-digit',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'})
           })
@@ -96,7 +98,8 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
 
   const handlePayConfirm = () => {
     const method = activePayTab==='tunai' ? 'CASH' : (selectedProvider?.name||'NON-CASH')
-    updateStatus(selectedOrder.id_transaction, 'completed', method)
+    // Aturan Self-Order QR: Bayar dulu di kasir -> status langsung berubah ke 'confirmed' (Dimasak)
+    updateStatus(selectedOrder.id_transaction, 'confirmed', method)
   }
 
   // ── Success view (same as TransactionSuccess) ──
@@ -293,9 +296,14 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
             <div className="bg-white rounded-xl border border-gray-100 p-4">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Pesanan</p>
               {(selectedOrder.items||[]).map((it,i)=>(
-                <div key={i} className="flex justify-between py-2 text-sm">
-                  <span className="text-gray-700">{it.quantity}x {it.menuName}</span>
-                  <span className="font-bold">Rp{(it.price*it.quantity).toLocaleString('id-ID')}</span>
+                <div key={i} className="py-2 border-b border-gray-50 last:border-0">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-700 font-medium">{it.quantity}x {it.menuName}</span>
+                    <span className="font-bold">Rp{(it.price*it.quantity).toLocaleString('id-ID')}</span>
+                  </div>
+                  {it.notes && (
+                    <p className="text-xs text-amber-700 italic pl-4 mt-0.5">↳ {it.notes}</p>
+                  )}
                 </div>
               ))}
               <div className="border-t border-gray-100 mt-2 pt-3 flex justify-between">
@@ -308,9 +316,9 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
         <div className="shrink-0 px-5 py-4 bg-white border-t border-gray-200/60 space-y-2.5">
           <div className="max-w-2xl mx-auto w-full space-y-2.5">
             {selectedOrder.status==='pending' && (<>
-              <button onClick={()=>updateStatus(selectedOrder.id_transaction,'confirmed')}
-                className="w-full py-4 bg-[#001D3D] text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-                <CheckCircle size={16}/> Konfirmasi Pesanan
+              <button onClick={()=>{setShowPayment(true);setReceivedAmount('0');setSelectedProvider(null);setActivePayTab('tunai')}}
+                className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+                <CreditCard size={16}/> Terima Pembayaran &amp; Masak
               </button>
               <button onClick={()=>updateStatus(selectedOrder.id_transaction,'cancelled')}
                 className="w-full py-3 border-2 border-red-200 text-red-500 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
@@ -318,9 +326,9 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
               </button>
             </>)}
             {selectedOrder.status==='confirmed' && (
-              <button onClick={()=>{setShowPayment(true);setReceivedAmount('0');setSelectedProvider(null);setActivePayTab('tunai')}}
-                className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
-                <CreditCard size={16}/> Proses Pembayaran
+              <button onClick={()=>updateStatus(selectedOrder.id_transaction,'completed')}
+                className="w-full py-4 bg-[#001D3D] text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98]">
+                <CheckCircle size={16}/> Tandai Siap Saji / Selesai
               </button>
             )}
           </div>
@@ -330,53 +338,140 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
     )
   }
 
-  // ── Orders List ──
+  // ── Orders List (Practical POS Queue View) ──
+  const pendingCount = orders.filter(o => o.status === 'pending').length
+  const cookingCount = orders.filter(o => o.status === 'confirmed').length
+  const visibleOrders = orders.filter(o => {
+    if (statusTab !== 'all' && o.status !== statusTab) return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase()
+      const matchQueue = String(o.queueNo || '').includes(q.replace('#', ''))
+      const matchOrder = (o.orderNo || '').toLowerCase().includes(q)
+      const matchName = (o.customerName || '').toLowerCase().includes(q)
+      return matchQueue || matchOrder || matchName
+    }
+    return true
+  })
+
   return (
-    <div className="flex flex-col h-full w-full bg-gray-50 text-gray-900 font-sans">
+    <div className="flex flex-col h-full w-full bg-[#f6f7f9] text-gray-900 font-sans">
       {!hideHeader && (
-        <header className="flex items-center gap-3 px-5 py-3.5 bg-white border-b border-gray-200/60 shrink-0">
+        <header className="flex items-center gap-3 px-4 py-3 bg-white border-b border-gray-200/70 shrink-0">
           <button onClick={onBack} className="p-1.5 hover:bg-gray-100 rounded-full -ml-1.5"><ChevronLeft size={22} strokeWidth={2.5}/></button>
-          <h1 className="font-black text-base flex-1">Pesanan Online</h1>
-          <button onClick={fetchOrders} className="p-2 text-gray-500 hover:bg-gray-100 rounded-full"><RefreshCw size={18}/></button>
+          <h1 className="font-bold text-base flex-1">Pesanan Online</h1>
+          <button onClick={fetchOrders} className="p-2 text-gray-500 hover:bg-gray-100 rounded-full" title="Perbarui"><RefreshCw size={18}/></button>
         </header>
       )}
 
-      {hideHeader && (
-        <div className="px-5 py-3 bg-white border-b border-gray-100 flex justify-between items-center shrink-0">
-           <h2 className="font-bold text-sm text-gray-800">Daftar Pesanan Online</h2>
-           <button onClick={fetchOrders} className="p-2 text-gray-500 hover:bg-gray-100 rounded-full flex items-center gap-1.5">
-             <span className="text-[10px] font-bold uppercase tracking-wider">Perbarui</span>
-             <RefreshCw size={16}/>
-           </button>
+      {/* Filter Bar: Tabs + Quick Search */}
+      <div className="bg-white border-b border-gray-200/70 px-4 py-3 shrink-0">
+        <div className="max-w-4xl mx-auto w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'all', label: 'Semua', count: orders.length },
+              { id: 'pending', label: 'Belum Bayar', count: pendingCount },
+              { id: 'confirmed', label: 'Dimasak', count: cookingCount },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setStatusTab(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 flex items-center gap-1.5 ${
+                  statusTab === tab.id
+                    ? 'bg-gray-900 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200/70'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`text-[11px] px-1.5 py-0.2 rounded-md ${
+                  statusTab === tab.id ? 'bg-white/20 text-white' : 'bg-white text-gray-500'
+                }`}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-56">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Cari no. antrean / nama..."
+                className="w-full bg-gray-50 border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none focus:bg-white focus:border-gray-400 transition-colors"
+              />
+            </div>
+            {hideHeader && (
+              <button onClick={fetchOrders} className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg border border-gray-200 shrink-0" title="Perbarui">
+                <RefreshCw size={14}/>
+              </button>
+            )}
+          </div>
         </div>
-      )}
-      <div className="flex-1 overflow-y-auto px-4 pb-6">
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 py-3 pb-8">
         <div className="max-w-4xl mx-auto w-full">
           {loading ? <p className="text-center py-12 text-gray-400 text-sm">Memuat pesanan...</p>
-          : orders.length===0 ? (
-            <div className="text-center py-12">
-              <Package size={48} className="text-gray-200 mx-auto mb-3"/>
-              <p className="text-gray-400 text-sm">Belum ada pesanan online</p>
+          : visibleOrders.length===0 ? (
+            <div className="text-center py-14 bg-white rounded-2xl border border-gray-200/60 mt-2">
+              <Package size={40} className="text-gray-200 mx-auto mb-2.5"/>
+              <p className="text-gray-500 font-semibold text-sm">Tidak ada pesanan di daftar ini</p>
+              <p className="text-gray-400 text-xs mt-0.5">Pesanan baru dari QR meja akan muncul otomatis di sini.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-              {orders.map(o=>(
-                <button key={o.id_transaction} onClick={()=>setSelectedOrder(o)}
-                  className="w-full bg-white rounded-xl border border-gray-100 p-4 text-left hover:shadow-md transition-all active:scale-[0.99]">
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <p className="font-black text-base">Rp{o.totalAmount.toLocaleString('id-ID')}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">{fmtD(o.createdAt)} · {fmt(o.createdAt)}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {visibleOrders.map((o, idx) => {
+                const isPending = o.status === 'pending'
+                const itemSummary = (o.items || [])
+                  .slice(0, 2)
+                  .map(it => `${it.quantity}x ${it.menuName}`)
+                  .join(', ')
+                const extraItems = (o.items || []).length > 2 ? ` +${o.items.length - 2} lainnya` : ''
+
+                return (
+                  <button
+                    key={o.id_transaction}
+                    onClick={() => setSelectedOrder(o)}
+                    className={`w-full bg-white rounded-xl border border-gray-200/80 border-l-4 ${
+                      isPending ? 'border-l-amber-400' : 'border-l-blue-500'
+                    } p-4 text-left hover:border-gray-300 hover:shadow-sm transition-all active:scale-[0.99]`}
+                  >
+                    {/* Top: Queue + Customer + Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 shrink-0 tabular-nums">
+                          #{o.queueNo || (idx + 1)}
+                        </span>
+                        <span className="font-bold text-sm text-gray-900 truncate">
+                          {o.customerName || 'Pelanggan'}
+                        </span>
+                      </div>
+                      <StatusBadge status={o.status}/>
                     </div>
-                    <StatusBadge status={o.status}/>
-                  </div>
-                  <div className="flex items-center gap-2 text-gray-500">
-                    <User size={14}/><span className="text-sm font-medium">{o.customerName||'Pelanggan'}</span>
-                    <span className="text-gray-300 mx-1">·</span>
-                    <span className="text-xs text-gray-400">{o.orderNo}</span>
-                  </div>
-                </button>
-              ))}
+
+                    {/* Middle: Items summary */}
+                    <p className="text-xs text-gray-600 mt-2 truncate">
+                      {itemSummary || 'Detail menu'}{extraItems}
+                    </p>
+
+                    {/* Bottom: Order No, Time, Type & Total */}
+                    <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-gray-100">
+                      <div className="flex items-center gap-2 text-[11px] text-gray-400 min-w-0">
+                        <span className="font-medium text-gray-500">{o.orderNo}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <Clock size={11} /> {fmt(o.createdAt)}
+                        </span>
+                      </div>
+                      <span className="font-bold text-sm text-gray-900 tabular-nums shrink-0">
+                        Rp{o.totalAmount.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
@@ -388,7 +483,7 @@ export default function OnlineOrders({ onBack, hideHeader = false }) {
 
 function StatusBadge({status}) {
   const s={pending:'bg-amber-100 text-amber-700',confirmed:'bg-blue-100 text-blue-700',completed:'bg-emerald-100 text-emerald-700',cancelled:'bg-red-100 text-red-600'}
-  const l={pending:'Menunggu',confirmed:'Dikonfirmasi',completed:'Selesai',cancelled:'Dibatalkan'}
+  const l={pending:'Menunggu Pembayaran',confirmed:'Dimasak',completed:'Siap Saji',cancelled:'Dibatalkan'}
   return <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider ${s[status]||s.pending}`}>{l[status]||status}</span>
 }
 function NumBtn({label,icon,onClick,rowSpan=1,isSpecial=false}) {

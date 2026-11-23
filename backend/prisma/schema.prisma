@@ -31,6 +31,7 @@ model Menu {
   id_category   Int?
   categoryName  String       @default("Lainnya")
   price         Float        @default(0)
+  costPrice     Float        @default(0)
   priceTakeaway Float?
   priceDelivery Float?
   priceDineIn   Float?
@@ -101,6 +102,7 @@ model TransactionItem {
   menuName            String
   quantity            Int
   price               Float
+  costPrice           Float       @default(0)
   notes               String?
   transaction         Transaction @relation(fields: [id_transaction], references: [id_transaction])
   menu                Menu?       @relation(fields: [id_menu], references: [id_menu], onDelete: SetNull)

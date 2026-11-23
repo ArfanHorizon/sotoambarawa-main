@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Search, Calendar, Filter, ChevronLeft, ChevronRight, Printer, Send, ReceiptText, X, ArrowLeft, User, RefreshCcw, CloudOff, RefreshCw } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
 import { getOfflineQueue, syncOfflineQueue } from '../utils/offlineQueue'
-import ShareReceiptModal from '../components/ShareReceiptModal'
+import ShareReceiptModal, { ThermalReceipt } from '../components/ShareReceiptModal'
 import UIModal from '../components/UIModal'
 
 export default function TransactionHistory({ onBack, hideHeader = false }) {
@@ -153,8 +154,26 @@ export default function TransactionHistory({ onBack, hideHeader = false }) {
 
   // ─── Detail View ───
   if (selectedTrx) {
+    const receiptTransaction = {
+      ...selectedTrx,
+      total: selectedTrx.totalAmount || 0,
+      method: selectedTrx.paymentType || 'CASH',
+      received: selectedTrx.totalAmount || 0,
+      change: 0,
+      cashierName: (!selectedTrx.cashierName || selectedTrx.cashierName === '-') ? 'Owner' : selectedTrx.cashierName,
+      timestamp: new Date(selectedTrx.createdAt).toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
+      })
+    }
+
     return (
       <div className="flex flex-col h-full w-full bg-white text-gray-900 font-sans">
+        {createPortal(
+          <div className="print-only">
+            <ThermalReceipt transaction={receiptTransaction} className="print-only" />
+          </div>,
+          document.body
+        )}
         {/* Header */}
         <header className="flex items-center gap-3 px-5 py-3.5 bg-white border-b border-gray-100 shrink-0">
           <button onClick={() => setSelectedTrx(null)} className="p-1.5 hover:bg-gray-100 rounded-full transition-colors -ml-1.5">

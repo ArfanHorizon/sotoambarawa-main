@@ -13,7 +13,7 @@ const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
@@ -23,6 +23,41 @@ const safeNum = (val: any): number => {
   if (typeof val === 'number') return val;
   const parsed = parseFloat(val.toString());
   return isNaN(parsed) ? 0 : parsed;
+};
+
+// Helper: cek apakah orderType adalah Dine-In (Makan di tempat)
+const isDineInOrderType = (orderType?: string | null): boolean => {
+  if (!orderType) return true;
+  const lower = String(orderType).toLowerCase().trim();
+  return lower.includes('tempat') || lower.includes('dine');
+};
+
+// Helper: resolve costPrice (HPP) snapshot dari database Menu (mendukung varian)
+const resolveCostPriceFromMenus = (item: any, menuById: Map<number, any>, menuByName: Map<string, any>): number => {
+  let menu: any = null;
+  if (item.id_menu) {
+    menu = menuById.get(parseInt(item.id_menu));
+  }
+  const rawName = String(item.name || item.menuName || '').trim();
+  if (!menu && rawName) {
+    menu = menuByName.get(rawName.toLowerCase());
+  }
+  if (!menu && rawName.includes('(')) {
+    const baseName = rawName.split('(')[0].trim().toLowerCase();
+    menu = menuByName.get(baseName);
+  }
+  if (menu) {
+    // Jika item memiliki varian yang punya costPrice sendiri
+    if (menu.hasVariants && Array.isArray(menu.variants) && rawName.includes('(')) {
+      const variantLabel = rawName.split('(')[1].replace(')', '').trim().toLowerCase();
+      const matchedVar = menu.variants.find((v: any) => String(v.name || '').trim().toLowerCase() === variantLabel);
+      if (matchedVar && matchedVar.costPrice !== undefined && matchedVar.costPrice !== null && matchedVar.costPrice !== '') {
+        return safeNum(matchedVar.costPrice);
+      }
+    }
+    return safeNum(menu.costPrice);
+  }
+  return safeNum(item.costPrice);
 };
 
 // ─── AUTH MIDDLEWARE ──────────────────────────────────────────────────────────
@@ -283,6 +318,71 @@ app.put('/api/settings/:key', authenticateToken, isAdmin, async (req, res) => {
 });
 
 // MENU ENDPOINTS
+// Upload gambar produk terkompresi (WebP): otomatis ke Supabase Storage jika dikonfigurasi, atau fallback inline WebP hemat penyimpanan
+app.post('/api/upload/product-image', authenticateToken, async (req: any, res: any) => {
+  try {
+    const { dataUrl, filename } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return res.status(400).json({ error: 'Format gambar tidak valid' });
+    }
+
+    const match = dataUrl.match(/^data:(image\/(?:webp|jpeg|jpg|png));base64,(.+)$/i);
+    if (!match) {
+      return res.status(400).json({ error: 'Hanya mendukung format WebP, JPEG, atau PNG' });
+    }
+
+    const mimeType = match[1].toLowerCase();
+    const base64Data = match[2];
+    const buffer = Buffer.from(base64Data, 'base64');
+    const sizeKB = Math.max(1, Math.round(buffer.length / 1024));
+
+    if (buffer.length > 600 * 1024) {
+      return res.status(400).json({ error: 'Ukuran gambar setelah kompresi maksimal 600 KB' });
+    }
+
+    // Jika Supabase Storage dikonfigurasi di .env, upload langsung ke bucket CDN
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'product-images';
+
+    if (supabaseUrl && supabaseKey) {
+      const ext = mimeType.includes('webp') ? 'webp' : mimeType.includes('png') ? 'png' : 'jpg';
+      const safeName = String(filename || 'menu')
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, '-')
+        .slice(0, 40);
+      const objectPath = `products/${Date.now()}-${safeName}.${ext}`;
+
+      const uploadRes = await fetch(
+        `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/${bucket}/${objectPath}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${supabaseKey}`,
+            apikey: supabaseKey,
+            'Content-Type': mimeType,
+            'x-upsert': 'true'
+          },
+          body: buffer
+        }
+      );
+
+      if (uploadRes.ok) {
+        const publicUrl = `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${objectPath}`;
+        return res.json({ url: publicUrl, storage: 'supabase', sizeKB });
+      } else {
+        console.warn('[UPLOAD] Supabase Storage fallback ke inline WebP:', await uploadRes.text());
+      }
+    }
+
+    // Fallback optimal tanpa konfigurasi tambahan: data URL WebP terkompresi (~15-35 KB)
+    return res.json({ url: dataUrl, storage: 'compressed-webp', sizeKB });
+  } catch (error) {
+    console.error('Upload Product Image Error:', error);
+    res.status(500).json({ error: 'Gagal memproses upload gambar produk' });
+  }
+});
+
 app.get('/api/menus', async (req, res) => {
   const menus = await prisma.menu.findMany({ include: { category: true } });
   res.json(menus);
@@ -304,7 +404,7 @@ app.get('/api/menus/:id_menu/stock-logs', authenticateToken, async (req, res) =>
 app.post('/api/menus', authenticateToken, async (req: any, res: any) => {
   const {
     name, id_category, categoryName,
-    price, priceTakeaway, priceDelivery, priceDineIn,
+    price, costPrice, priceTakeaway, priceDelivery, priceDineIn,
     trackStock, stock, minStock, image, description,
     hasVariants, variants
   } = req.body;
@@ -320,6 +420,7 @@ app.post('/api/menus', authenticateToken, async (req: any, res: any) => {
         id_category: id_category ? parseInt(id_category) : null,
         categoryName: categoryName || 'Lainnya',
         price: safeNum(price),
+        costPrice: safeNum(costPrice),
         priceTakeaway: priceTakeaway ? safeNum(priceTakeaway) : null,
         priceDelivery: priceDelivery ? safeNum(priceDelivery) : null,
         priceDineIn: priceDineIn ? safeNum(priceDineIn) : null,
@@ -364,7 +465,7 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
   const { id_menu } = req.params;
   const {
     name, id_category, categoryName,
-    price, priceTakeaway, priceDelivery, priceDineIn,
+    price, costPrice, priceTakeaway, priceDelivery, priceDineIn,
     trackStock, stock, minStock, image, description,
     adjustmentType, adjustmentAmount, adjustmentNotes,
     hasVariants, variants
@@ -388,6 +489,7 @@ app.put('/api/menus/:id_menu', authenticateToken, async (req: any, res: any) => 
         id_category: id_category ? (typeof id_category === 'number' ? id_category : parseInt(id_category)) : null,
         categoryName,
         price: safeNum(price),
+        costPrice: costPrice !== undefined ? safeNum(costPrice) : (currentMenu as any).costPrice,
         priceTakeaway: priceTakeaway ? safeNum(priceTakeaway) : null,
         priceDelivery: priceDelivery ? safeNum(priceDelivery) : null,
         priceDineIn: priceDineIn ? safeNum(priceDineIn) : null,
@@ -473,6 +575,10 @@ app.post('/api/transactions', async (req, res) => {
   try {
     let alertsToSend: any[] = [];
     
+    const allMenus = await prisma.menu.findMany();
+    const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
+
     const transaction = await prisma.$transaction(async (tx) => {
       const queueNo = await getNextQueueNo(tx);
 
@@ -490,6 +596,7 @@ app.post('/api/transactions', async (req, res) => {
               menuName: item.name || item.menuName,
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
+              costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
               notes: item.notes || null,
               id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
@@ -690,15 +797,271 @@ app.post('/api/transactions/:id/refund', authenticateToken, async (req: any, res
   }
 });
 
-// REPORTS ENDPOINT
+// REPORTS & SMART ANALYTICS ENDPOINTS
 app.get('/api/reports/sales', authenticateToken, isAdmin, async (req, res) => {
   const transactions = await prisma.transaction.findMany({
     where: {
       status: { notIn: ['refund', 'cancelled', 'open', 'pending'] }
-    }
+    },
+    include: { items: true }
   });
   const totalSales = transactions.reduce((sum, t) => sum + t.totalAmount, 0);
-  res.json({ totalTransactions: transactions.length, totalSales });
+  const totalCogs = transactions.reduce(
+    (sum, t) => sum + t.items.reduce((s, it: any) => s + safeNum(it.costPrice) * it.quantity, 0),
+    0
+  );
+  const grossProfit = totalSales - totalCogs;
+  res.json({ totalTransactions: transactions.length, totalSales, totalCogs, grossProfit });
+});
+
+// Laporan Keuangan Lengkap (Penjualan, HPP/Modal, Laba Kotor, Pengeluaran, Laba Bersih) dengan Filter Tanggal
+app.get('/api/reports/financial', authenticateToken, isAdmin, async (req: any, res: any) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const dateFilter: any = {};
+    if (startDate) dateFilter.gte = new Date(`${startDate}T00:00:00`);
+    if (endDate) dateFilter.lte = new Date(`${endDate}T23:59:59.999`);
+
+    const [transactions, expenses, menus] = await Promise.all([
+      prisma.transaction.findMany({
+        where: Object.keys(dateFilter).length ? { createdAt: dateFilter } : undefined,
+        include: { items: true }
+      }),
+      prisma.expense.findMany({
+        where: Object.keys(dateFilter).length ? { date: dateFilter } : undefined
+      }),
+      prisma.menu.findMany()
+    ]);
+
+    const menuById = new Map<number, any>(menus.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(menus.map(m => [m.name.trim().toLowerCase(), m]));
+
+    const paidTransactions = transactions.filter(
+      t => !['refund', 'cancelled', 'open', 'pending'].includes(t.status)
+    );
+    const refundTransactions = transactions.filter(t => t.status === 'refund');
+
+    const grossSales = paidTransactions.reduce((sum, t) => sum + safeNum(t.totalAmount), 0);
+    const totalCogs = paidTransactions.reduce((sum, t) => {
+      return sum + (t.items || []).reduce((itemSum, it: any) => {
+        const unitCost = safeNum(it.costPrice) > 0
+          ? safeNum(it.costPrice)
+          : resolveCostPriceFromMenus(it, menuById, menuByName);
+        return itemSum + unitCost * (it.quantity || 0);
+      }, 0);
+    }, 0);
+
+    const grossProfit = grossSales - totalCogs;
+    const grossMarginPct = grossSales > 0 ? Number(((grossProfit / grossSales) * 100).toFixed(1)) : 0;
+    const totalExpenses = expenses.reduce((sum, e) => sum + safeNum(e.amount), 0);
+    const netProfit = grossProfit - totalExpenses;
+    const totalRefundAmount = refundTransactions.reduce((sum, t) => sum + safeNum(t.totalAmount), 0);
+
+    res.json({
+      totalTransactions: paidTransactions.length,
+      refundCount: refundTransactions.length,
+      totalRefundAmount,
+      grossSales,
+      totalCogs,
+      grossProfit,
+      grossMarginPct,
+      totalExpenses,
+      netProfit
+    });
+  } catch (error) {
+    console.error('Financial Report Error:', error);
+    res.status(500).json({ error: 'Gagal memuat laporan keuangan' });
+  }
+});
+
+// Smart Analytics: Rekomendasi Restok Otomatis & Ringkasan Performa Menu
+app.get('/api/analytics/insights', authenticateToken, isAdmin, async (req: any, res: any) => {
+  try {
+    const daysWindow = Math.max(1, Math.min(90, parseInt(String(req.query.days || '7')) || 7));
+    const now = new Date();
+    const startWindow = new Date(now);
+    startWindow.setDate(now.getDate() - daysWindow);
+    startWindow.setHours(0, 0, 0, 0);
+
+    const [menus, recentTransactions] = await Promise.all([
+      prisma.menu.findMany(),
+      prisma.transaction.findMany({
+        where: {
+          createdAt: { gte: startWindow },
+          status: { notIn: ['refund', 'cancelled', 'open', 'pending'] }
+        },
+        include: { items: true }
+      })
+    ]);
+
+    const menuById = new Map<number, any>(menus.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(menus.map(m => [m.name.trim().toLowerCase(), m]));
+
+    // Agregasi penjualan per menu dalam window hari terakhir
+    const salesByMenuId = new Map<number, { qty: number; revenue: number; cogs: number; name: string }>();
+    const salesByName = new Map<string, { qty: number; revenue: number; cogs: number }>();
+
+    for (const trx of recentTransactions) {
+      for (const item of trx.items || []) {
+        const qty = item.quantity || 0;
+        const rev = safeNum(item.price) * qty;
+        const unitCost = safeNum((item as any).costPrice) > 0
+          ? safeNum((item as any).costPrice)
+          : resolveCostPriceFromMenus(item, menuById, menuByName);
+        const cogs = unitCost * qty;
+
+        const nameKey = item.menuName || 'Lainnya';
+        const curName = salesByName.get(nameKey) || { qty: 0, revenue: 0, cogs: 0 };
+        curName.qty += qty;
+        curName.revenue += rev;
+        curName.cogs += cogs;
+        salesByName.set(nameKey, curName);
+
+        let matchedMenuId = item.id_menu || null;
+        if (!matchedMenuId) {
+          const baseName = nameKey.includes('(') ? nameKey.split('(')[0].trim().toLowerCase() : nameKey.trim().toLowerCase();
+          const m = menuByName.get(baseName);
+          if (m) matchedMenuId = m.id_menu;
+        }
+        if (matchedMenuId) {
+          const m = menuById.get(matchedMenuId);
+          const cur = salesByMenuId.get(matchedMenuId) || { qty: 0, revenue: 0, cogs: 0, name: m?.name || nameKey };
+          cur.qty += qty;
+          cur.revenue += rev;
+          cur.cogs += cogs;
+          salesByMenuId.set(matchedMenuId, cur);
+        }
+      }
+    }
+
+    // Hitung jumlah hari aktif berjualan (distinct tanggal transaksi) dalam periode agar rata-rata harian faktual
+    const activeDates = new Set(
+      recentTransactions.map(t => new Date(t.createdAt).toISOString().slice(0, 10))
+    );
+    const activeSalesDays = Math.max(1, activeDates.size);
+
+    // Rekomendasi Restok Otomatis (berdasarkan data aktual penjualan & batas minimum stok)
+    const restockRecommendations = menus
+      .filter(m => m.trackStock)
+      .map(m => {
+        const stats = salesByMenuId.get(m.id_menu) || { qty: 0, revenue: 0, cogs: 0, name: m.name };
+        const soldQty = stats.qty; // Total porsi aktual terjual
+        const avgDailySales = soldQty > 0 ? Math.max(1, Math.round(soldQty / activeSalesDays)) : 0;
+        const minThreshold = m.minStock > 0 ? m.minStock : 5;
+        const daysUntilStockout = m.stock <= 0
+          ? 0
+          : (avgDailySales > 0 ? Math.max(1, Math.round(m.stock / avgDailySales)) : null);
+
+        // Target stok operasional kuliner = kebutuhan 3 hari aktif (atau minimal 2x batas minimum)
+        const targetStock = Math.max(minThreshold * 2, avgDailySales * 3);
+
+        let urgency: 'kritis' | 'perhatian' | 'aman' = 'aman';
+        let suggestedRestock = 0;
+        let reason = '';
+
+        if (m.stock <= 0) {
+          urgency = 'kritis';
+          suggestedRestock = targetStock;
+          reason = `Stok habis (${m.stock} porsi). Perlu restok ${suggestedRestock} porsi untuk operasional.`;
+        } else if (m.stock <= minThreshold || (daysUntilStockout !== null && daysUntilStockout <= 1)) {
+          urgency = 'kritis';
+          suggestedRestock = Math.max(minThreshold, targetStock - m.stock);
+          reason = `Stok (${m.stock}) menyentuh batas minimum (${minThreshold} porsi).`;
+        } else if (m.stock <= minThreshold + 3 || (daysUntilStockout !== null && daysUntilStockout <= 3)) {
+          urgency = 'perhatian';
+          suggestedRestock = Math.max(minThreshold, targetStock - m.stock);
+          reason = `Stok cukup untuk ~${daysUntilStockout} hari (${avgDailySales} porsi/hari).`;
+        } else {
+          urgency = 'aman';
+          suggestedRestock = 0;
+          reason = soldQty > 0
+            ? `Terjual ${soldQty} porsi dalam ${activeSalesDays} hari aktif. Stok aman.`
+            : `Belum ada penjualan pada periode ini. Stok tersedia ${m.stock} porsi.`;
+        }
+
+        return {
+          id_menu: m.id_menu,
+          name: m.name,
+          categoryName: m.categoryName,
+          currentStock: m.stock,
+          minStock: minThreshold,
+          soldLastPeriod: soldQty,
+          activeSalesDays,
+          avgDailySales,
+          daysUntilStockout,
+          suggestedRestock,
+          urgency,
+          reason
+        };
+      })
+      .sort((a, b) => {
+        const order = { kritis: 0, perhatian: 1, aman: 2 };
+        if (order[a.urgency] !== order[b.urgency]) return order[a.urgency] - order[b.urgency];
+        return b.avgDailySales - a.avgDailySales;
+      });
+
+    // Ringkasan Produk Terlaris & Margin Tertinggi
+    const productPerformance = Array.from(salesByName.entries())
+      .map(([name, d]) => ({
+        name,
+        qty: d.qty,
+        revenue: d.revenue,
+        cogs: d.cogs,
+        grossProfit: d.revenue - d.cogs,
+        marginPct: d.revenue > 0 ? Number((((d.revenue - d.cogs) / d.revenue) * 100).toFixed(1)) : 0
+      }))
+      .sort((a, b) => b.qty - a.qty);
+
+    const topSelling = productPerformance.slice(0, 5);
+    const topProfit = [...productPerformance].sort((a, b) => b.grossProfit - a.grossProfit).slice(0, 5);
+
+    // Insight Cerdas Otomatis (Ringkasan Eksekutif UMKM)
+    const summaryInsights: string[] = [];
+    const criticalItems = restockRecommendations.filter(r => r.urgency === 'kritis');
+    const warningItems = restockRecommendations.filter(r => r.urgency === 'perhatian');
+
+    if (criticalItems.length > 0) {
+      summaryInsights.push(
+        `Perlu restok segera pada ${criticalItems.length} menu (${criticalItems.slice(0, 3).map(c => c.name).join(', ')}) karena stok kritis/habis.`
+      );
+    } else if (warningItems.length > 0) {
+      summaryInsights.push(
+        `${warningItems.length} menu diperkirakan menipis dalam 3–5 hari ke depan. Siapkan pengadaan bahan baku.`
+      );
+    } else {
+      summaryInsights.push('Seluruh menu terlacak memiliki stok dalam kondisi aman untuk operasional harian.');
+    }
+
+    if (topSelling.length > 0) {
+      summaryInsights.push(
+        `Menu terlaris ${daysWindow} hari terakhir adalah "${topSelling[0].name}" (${topSelling[0].qty} porsi terjual, omzet Rp ${topSelling[0].revenue.toLocaleString('id-ID')}).`
+      );
+    }
+
+    if (topProfit.length > 0 && topProfit[0].grossProfit > 0) {
+      summaryInsights.push(
+        `Penyumbang Laba Kotor tertinggi adalah "${topProfit[0].name}" dengan estimasi laba Rp ${topProfit[0].grossProfit.toLocaleString('id-ID')} (margin ${topProfit[0].marginPct}%).`
+      );
+    }
+
+    const menusMissingCost = menus.filter(m => safeNum((m as any).costPrice) <= 0).length;
+    if (menusMissingCost > 0) {
+      summaryInsights.push(
+        `Terdapat ${menusMissingCost} menu yang belum diisi Harga Modal (HPP). Lengkapi HPP di halaman Kelola Menu agar perhitungan Laba Kotor & Laba Bersih akurat.`
+      );
+    }
+
+    res.json({
+      daysWindow,
+      restockRecommendations,
+      topSelling,
+      topProfit,
+      summaryInsights
+    });
+  } catch (error) {
+    console.error('Smart Analytics Error:', error);
+    res.status(500).json({ error: 'Gagal memuat analitik cerdas' });
+  }
 });
 
 // ─── CUSTOMER ENDPOINTS ───────────────────────────────────────────────────────
@@ -793,9 +1156,11 @@ app.post('/api/online-order', async (req, res) => {
   try {
     const totalAmount = items.reduce((sum: number, i: any) => sum + (safeNum(i.price) * safeNum(i.quantity)), 0);
 
-    // Fetch existing menu IDs to avoid foreign key violations (P2003)
-    const existingMenuRecords = await prisma.menu.findMany({ select: { id_menu: true } });
+    // Fetch existing menus to avoid foreign key violations (P2003) and snapshot HPP (costPrice)
+    const existingMenuRecords = await prisma.menu.findMany();
     const validMenuIds = new Set(existingMenuRecords.map(m => m.id_menu));
+    const menuById = new Map<number, any>(existingMenuRecords.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(existingMenuRecords.map(m => [m.name.trim().toLowerCase(), m]));
 
     // Save customer data (non-blocking) - Upsert logic to prevent duplication
     if (customerName) {
@@ -835,6 +1200,7 @@ app.post('/api/online-order', async (req, res) => {
               menuName: item.name,
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
+              costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
               notes: item.notes || null,
               id_menu: (item.id_menu && validMenuIds.has(parseInt(item.id_menu))) ? parseInt(item.id_menu) : undefined
             }))
@@ -868,13 +1234,13 @@ app.post('/api/online-order', async (req, res) => {
   }
 });
 
-// Cashier: get pending online orders
+// Cashier: get pending online orders (FIFO: yang duluan masuk muncul di atas)
 app.get('/api/online-orders/pending', authenticateToken, async (req, res) => {
   try {
     const orders = await prisma.transaction.findMany({
       where: { orderNo: { startsWith: 'ONL-' }, status: { in: ['pending', 'confirmed'] } },
       include: { items: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'asc' }
     });
     res.json(orders);
   } catch (error) {
@@ -887,6 +1253,13 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
   const { id } = req.params;
   const { status, paymentType } = req.body;
   try {
+    const idInt = parseInt(id);
+    const existing = await prisma.transaction.findUnique({
+      where: { id_transaction: idInt },
+      include: { items: true }
+    });
+    if (!existing) return res.status(404).json({ error: 'Transaction not found' });
+
     const data: any = { status };
     if (paymentType) data.paymentType = paymentType;
     
@@ -896,13 +1269,16 @@ app.put('/api/transactions/:id/status', authenticateToken, async (req: any, res:
     }
 
     const updated = await prisma.transaction.update({
-      where: { id_transaction: parseInt(id) },
+      where: { id_transaction: idInt },
       data,
       include: { items: true }
     });
 
-    // If completing, reduce stock
-    if (status === 'completed') {
+    // Kurangi stok tepat 1x saat pembayaran dikonfirmasi (dari 'pending' -> 'confirmed' [Dimasak] atau langsung 'completed' [Siap Saji])
+    const shouldDeductStock =
+      existing.status === 'pending' && (status === 'confirmed' || status === 'completed');
+
+    if (shouldDeductStock) {
       for (const item of updated.items) {
         let menu = null;
         if (item.id_menu) {
@@ -970,20 +1346,29 @@ app.get('/api/open-bills', authenticateToken, async (req, res) => {
   }
 });
 
-// 2. Create new open bill
+// 2. Create new open bill (Khusus Dine-In / Makan di tempat sesuai aturan bisnis)
 app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
   const { orderType, totalAmount, items, cashierName, notes, customerName } = req.body;
   if (!items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Item pesanan tidak boleh kosong' });
   }
+  if (!isDineInOrderType(orderType)) {
+    return res.status(400).json({
+      error: 'Fitur Open Bill hanya berlaku untuk pelanggan Makan di Tempat (Dine-In). Pelanggan Take Away wajib bayar di muka.'
+    });
+  }
 
   try {
+    const allMenus = await prisma.menu.findMany();
+    const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
+
     const transaction = await prisma.$transaction(async (tx) => {
       const queueNo = await getNextQueueNo(tx);
 
       const trans = await tx.transaction.create({
         data: {
-          orderType: orderType || 'Makan di tempat',
+          orderType: 'Makan di tempat',
           paymentType: 'OPEN_BILL',
           totalAmount: safeNum(totalAmount),
           cashierName: cashierName || (req.user?.username || 'Kasir'),
@@ -996,6 +1381,7 @@ app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
               menuName: item.name || item.menuName,
               quantity: Math.round(safeNum(item.quantity)),
               price: safeNum(item.price),
+              costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
               notes: item.notes || null,
               id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
             }))
@@ -1036,6 +1422,15 @@ app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => 
     if (!existing || existing.status !== 'open') {
       return res.status(404).json({ error: 'Open bill tidak ditemukan atau sudah ditutup' });
     }
+    if (orderType && !isDineInOrderType(orderType)) {
+      return res.status(400).json({
+        error: 'Fitur Open Bill hanya berlaku untuk pelanggan Makan di Tempat (Dine-In). Pelanggan Take Away wajib bayar di muka.'
+      });
+    }
+
+    const allMenus = await prisma.menu.findMany();
+    const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
+    const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
 
     const updated = await prisma.$transaction(async (tx) => {
       if (items && Array.isArray(items)) {
@@ -1046,12 +1441,13 @@ app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => 
             totalAmount: safeNum(totalAmount),
             notes: notes !== undefined ? notes : existing.notes,
             customerName: customerName || existing.customerName,
-            orderType: orderType || existing.orderType,
+            orderType: 'Makan di tempat',
             items: {
               create: items.map((item: any) => ({
                 menuName: item.name || item.menuName,
                 quantity: Math.round(safeNum(item.quantity)),
                 price: safeNum(item.price),
+                costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
                 notes: item.notes || null,
                 id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
               }))
@@ -1375,18 +1771,23 @@ app.get('/api/alerts/history', authenticateToken, async (req, res) => {
 
 app.post('/api/alerts/test', authenticateToken, isAdmin, async (req: any, res: any) => {
   try {
-    // This will force a test alert to Telegram and Discord bypassing anti-spam
-    // It creates a dummy alert for a random menu or a fake menu
-    const menu = await prisma.menu.findFirst();
-    const menuName = menu ? menu.name : 'TEST MENU';
-    
-    // We will just invoke the notificationService directly but using a fake stock
-    // Wait, notificationService directly writes to DB, which is fine for testing
-    if (menu) {
-      await notificationService.sendOutOfStockAlert(menu.id_menu, `[TEST] ${menuName}`, -99);
-      res.json({ message: 'Test notification sent! Check your Telegram/Discord.' });
+    const results = await notificationService.testBotConnections();
+    const anySuccess = results.telegram.ok || results.discord.ok;
+    const summaryParts = [
+      `Telegram: ${results.telegram.message}`,
+      `Discord: ${results.discord.message}`
+    ];
+
+    if (anySuccess) {
+      res.json({
+        message: summaryParts.join(' | '),
+        results
+      });
     } else {
-      res.status(400).json({ error: 'No menu available to test.' });
+      res.status(400).json({
+        error: summaryParts.join(' | '),
+        results
+      });
     }
   } catch (error) {
     console.error('Failed to send test alert:', error);

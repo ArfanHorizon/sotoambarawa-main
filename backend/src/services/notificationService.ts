@@ -35,9 +35,9 @@ async function getNotificationConfig() {
   });
   const map = settings.reduce((acc: any, s) => ({ ...acc, [s.key]: s.value }), {});
   return {
-    telegramToken: map['telegram_bot_token'] || process.env.TELEGRAM_BOT_TOKEN,
-    telegramChatId: map['telegram_chat_id'] || process.env.TELEGRAM_CHAT_ID,
-    discordWebhook: map['discord_webhook_url'] || process.env.DISCORD_WEBHOOK_URL
+    telegramToken: (map['telegram_bot_token'] || '').trim() || (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
+    telegramChatId: (map['telegram_chat_id'] || '').trim() || (process.env.TELEGRAM_CHAT_ID || '').trim(),
+    discordWebhook: (map['discord_webhook_url'] || '').trim() || (process.env.DISCORD_WEBHOOK_URL || '').trim()
   };
 }
 
@@ -467,7 +467,7 @@ ${itemLines}
               content: `🛍️ **Ada Pesanan Online Baru!** <@everyone>`,
               embeds: [{
                 title: `🛒 Pesanan #${orderNo}`,
-                description: `Satu pesanan baru masuk dari toko online dan menunggu konfirmasi.`,
+                description: `Satu pesanan baru masuk dari toko online dan menunggu pembayaran di kasir.`,
                 color: 0x2ecc71, // Emerald green
                 fields: [
                   { name: '👤 Pelanggan', value: `\`${customerName || '-'}\``, inline: true },
@@ -484,6 +484,79 @@ ${itemLines}
     } catch (e) {
       console.error('❌ NewOnlineOrderAlert Error:', e);
     }
+  }
+
+  // ─── Test Koneksi Bot Telegram & Discord (untuk persiapan demo) ────────────
+  async testBotConnections() {
+    const { telegramToken, telegramChatId, discordWebhook } = await getNotificationConfig();
+    const now = new Date();
+    const timeStr = now.toLocaleString('id-ID', {
+      weekday: 'long', year: 'numeric', month: 'long',
+      day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    const result: {
+      telegram: { configured: boolean; ok: boolean; message: string };
+      discord: { configured: boolean; ok: boolean; message: string };
+    } = {
+      telegram: { configured: false, ok: false, message: 'Token atau Chat ID Telegram belum diisi.' },
+      discord: { configured: false, ok: false, message: 'Discord Webhook URL belum diisi.' }
+    };
+
+    if (telegramToken && telegramChatId) {
+      result.telegram.configured = true;
+      try {
+        const tgRes = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: telegramChatId,
+            text: `✅ <b>TEST KONEKSI BOT BERHASIL</b>\n\n🍜 <b>Soto Bening Ambarawa POS</b>\nBot Telegram aktif dan siap menerima notifikasi stok menipis & pesanan masuk.\n\n🕐 <i>${timeStr}</i>`,
+            parse_mode: 'HTML'
+          })
+        });
+        if (tgRes.ok) {
+          result.telegram.ok = true;
+          result.telegram.message = 'Telegram terkoneksi & pesan uji berhasil dikirim!';
+        } else {
+          const errBody: any = await tgRes.json().catch(() => ({}));
+          result.telegram.message = `Gagal (${tgRes.status}): ${errBody.description || 'Token kedaluwarsa atau Chat ID tidak valid.'}`;
+        }
+      } catch (e: any) {
+        result.telegram.message = `Error jaringan Telegram: ${e.message || String(e)}`;
+      }
+    }
+
+    if (discordWebhook) {
+      result.discord.configured = true;
+      try {
+        const discordRes = await fetch(discordWebhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: '🍜 POS Soto Ambarawa',
+            embeds: [{
+              title: '✅ Test Koneksi Webhook Berhasil',
+              description: 'Bot Discord aktif dan siap menerima notifikasi stok menipis & pesanan masuk.',
+              color: 0x10b981,
+              footer: { text: 'Soto Bening Ambarawa • Sistem POS Otomatis' },
+              timestamp: now.toISOString()
+            }]
+          })
+        });
+        if (discordRes.ok) {
+          result.discord.ok = true;
+          result.discord.message = 'Discord Webhook terkoneksi & pesan uji berhasil dikirim!';
+        } else {
+          const errText = await discordRes.text().catch(() => '');
+          result.discord.message = `Gagal (${discordRes.status}): Webhook tidak valid atau sudah dihapus. ${errText.slice(0, 120)}`;
+        }
+      } catch (e: any) {
+        result.discord.message = `Error jaringan Discord: ${e.message || String(e)}`;
+      }
+    }
+
+    return result;
   }
 }
 

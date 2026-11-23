@@ -6,6 +6,7 @@ import {
   RefreshCw, ChevronRight, Check, AlertCircle, ChefHat, Sparkles, ReceiptText
 } from 'lucide-react'
 import { API } from '../utils/api'
+import ShareReceiptModal from '../components/ShareReceiptModal'
 
 // ─── Canvas receipt generator (thermal receipt matching POS) ───
 function drawOnlineReceipt(order, customer) {
@@ -121,6 +122,16 @@ export default function OnlineStore() {
   })
 
   const [orderResult, setOrderResult] = useState(null)
+  const [orderHistory, setOrderHistory] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('sba_order_history')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
+  const [showHistoryModal, setShowHistoryModal] = useState(false)
+  const [receiptTarget, setReceiptTarget] = useState(null)
   const [selectedCategoryId, setSelectedCategoryId] = useState(null)
   const [orderType, setOrderType] = useState('Makan di tempat')
   const [orderNotes, setOrderNotes] = useState('')
@@ -131,11 +142,39 @@ export default function OnlineStore() {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [sortBy, setSortBy] = useState('default')
   const [isSortOpen, setIsSortOpen] = useState(false)
+  const [showReceiptModal, setShowReceiptModal] = useState(false)
   const pollRef = useRef(null)
 
   useEffect(() => {
     fetchMenu()
   }, [])
+
+  const saveOrderToHistory = (orderObj) => {
+    if (!orderObj?.orderNo) return
+    setOrderHistory(prev => {
+      const filtered = prev.filter(o => o.orderNo !== orderObj.orderNo)
+      const next = [orderObj, ...filtered].slice(0, 20)
+      try { sessionStorage.setItem('sba_order_history', JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+
+  const refreshOrderHistory = async () => {
+    if (orderHistory.length === 0) return
+    try {
+      const updatedList = await Promise.all(
+        orderHistory.map(async (o) => {
+          try {
+            const r = await fetch(`${API}/api/online-order/${o.orderNo}`)
+            if (r.ok) return await r.json()
+          } catch {}
+          return o
+        })
+      )
+      setOrderHistory(updatedList)
+      try { sessionStorage.setItem('sba_order_history', JSON.stringify(updatedList)) } catch {}
+    } catch {}
+  }
 
   // Auto-polling when order is placed
   useEffect(() => {
@@ -146,6 +185,7 @@ export default function OnlineStore() {
           if (r.ok) {
             const updated = await r.json()
             setOrderResult(updated)
+            saveOrderToHistory(updated)
           }
         } catch(e) {}
       }, 4000)
@@ -298,11 +338,7 @@ export default function OnlineStore() {
     setIsSubmitting(true)
     setErrorMessage('')
 
-    const combinedNotes = [
-      customer.table ? `[${customer.table}]` : '',
-      '[Metode: Bayar di Kasir]',
-      orderNotes.trim()
-    ].filter(Boolean).join(' - ')
+    const cleanNotes = orderNotes.trim()
 
     try {
       const res = await fetch(`${API}/api/online-order`, {
@@ -314,7 +350,7 @@ export default function OnlineStore() {
           customerEmail: customer.email || '',
           customerAddress: customer.table || 'Meja Dine-in',
           orderType,
-          orderNotes: combinedNotes,
+          orderNotes: cleanNotes,
           items: cart.map(i => ({
             id_menu: i.id_menu,
             name: i.name,
@@ -328,6 +364,7 @@ export default function OnlineStore() {
       if (res.ok) {
         const data = await res.json()
         setOrderResult(data)
+        saveOrderToHistory(data)
         setCart([])
         setStep('success')
       } else {
@@ -346,112 +383,109 @@ export default function OnlineStore() {
   // ─────────────────────────────────────────────────────────────
   if (step === 'register') {
     return (
-      <div className="min-h-screen bg-[#f8f9fa] flex flex-col items-center justify-center p-4 sm:p-6 select-none">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-300">
-          
-          {/* Header Identik dengan Halaman Login Kasir (LoginPage.jsx) */}
-          <div className="bg-[#001D3D] p-6 sm:p-8 text-center text-white relative">
-            <div className="inline-flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 bg-white/10 rounded-2xl mb-4 p-2 backdrop-blur-sm border border-white/10 shadow-lg">
-              <img 
-                src="/logo.png" 
-                alt="Logo SBA" 
-                className="w-full h-full object-contain" 
-                onError={(e) => { 
-                  e.target.onerror = null; 
-                  e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='21' r='1'%3E%3C/circle%3E%3Ccircle cx='20' cy='21' r='1'%3E%3C/circle%3E%3Cpath d='M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6'%3E%3C/path%3E%3C/svg%3E"; 
-                }} 
-              />
-            </div>
-            <div className="inline-block bg-[#FFC300] text-[#001D3D] text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1.5 shadow-xs">
-              Portal Self-Order QR
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Soto Bening Ambarawa</h1>
-            <p className="text-xs sm:text-sm text-blue-200/90 mt-1">Pesan mandiri langsung dari meja Anda</p>
-          </div>
-
-          {/* Form Input Pelanggan (Tanpa Dropdown Privasi) */}
-          <div className="p-6 sm:p-8 space-y-4">
+      <div className="h-dvh w-full bg-[#f8f9fa] overflow-y-auto px-4 py-6 sm:p-6 select-none">
+        <div className="min-h-full flex items-center justify-center">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-300 my-auto">
             
-            {/* Nomor Meja */}
-            <div className="space-y-1.5">
-              <label className="text-xs sm:text-sm font-bold text-gray-700 ml-1 flex items-center gap-1.5">
-                <UtensilsCrossed size={15} className="text-[#001D3D]"/> Nomor Meja <span className="text-red-500">*</span>
-              </label>
-              <input 
-                type="text" 
-                value={customer.table} 
-                onChange={e => setCustomer(c => ({ ...c, table: e.target.value }))}
-                placeholder="Contoh: Meja 04" 
-                className="w-full px-4 sm:px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all text-sm font-bold text-gray-800"
-                required
-              />
+            {/* Header Centered Stack */}
+            <div className="bg-[#001D3D] px-6 py-6 sm:py-7 text-center text-white flex flex-col items-center">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/10 rounded-2xl mb-3 p-2 backdrop-blur-sm border border-white/10 shadow-lg flex items-center justify-center">
+                <img 
+                  src="/logo.png" 
+                  alt="Logo SBA" 
+                  className="w-full h-full object-contain" 
+                  onError={(e) => { 
+                    e.target.onerror = null; 
+                    e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='21' r='1'%3E%3C/circle%3E%3Ccircle cx='20' cy='21' r='1'%3E%3C/circle%3E%3Cpath d='M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6'%3E%3C/path%3E%3C/svg%3E"; 
+                  }} 
+                />
+              </div>
+              <span className="bg-[#FFC300] text-[#001D3D] text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-wider mb-2 shadow-xs">
+                Self-Order QR
+              </span>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Soto Bening Ambarawa</h1>
+              <p className="text-xs sm:text-sm text-blue-200/90 mt-1">Pesan mandiri langsung dari meja Anda</p>
             </div>
 
-            {/* Nama Pemesan */}
-            <div className="space-y-1.5">
-              <label className="text-xs sm:text-sm font-bold text-gray-700 ml-1 flex items-center gap-1.5">
-                <User size={15} className="text-[#001D3D]"/> Nama Pemesan <span className="text-red-500">*</span>
-              </label>
-              <input 
-                type="text" 
-                value={customer.name} 
-                onChange={e => setCustomer(c => ({ ...c, name: e.target.value }))}
-                placeholder="Masukkan nama Anda" 
-                className="w-full px-4 sm:px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all text-sm text-gray-800 font-medium"
-                required
-              />
-            </div>
-
-            {/* No. Handphone / WhatsApp */}
-            <div className="space-y-1.5">
-              <label className="text-xs sm:text-sm font-bold text-gray-700 ml-1 flex items-center gap-1.5">
-                <Phone size={15} className="text-[#001D3D]"/> No. WhatsApp / HP (Opsional)
-              </label>
-              <input 
-                type="tel" 
-                value={customer.phone} 
-                onChange={e => setCustomer(c => ({ ...c, phone: e.target.value }))}
-                placeholder="08xxxxxxxxxx" 
-                className="w-full px-4 sm:px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all text-sm text-gray-800"
-              />
-              <p className="text-[11px] text-gray-400 ml-1">Untuk menerima struk digital dan status pesanan.</p>
-            </div>
-
-            {/* Email (Opsional) */}
-            <div className="space-y-1.5">
-              <label className="text-xs sm:text-sm font-bold text-gray-700 ml-1 flex items-center gap-1.5">
-                <Mail size={15} className="text-[#001D3D]"/> Email (Opsional)
-              </label>
-              <input 
-                type="email" 
-                value={customer.email} 
-                onChange={e => setCustomer(c => ({ ...c, email: e.target.value }))}
-                placeholder="email@contoh.com" 
-                className="w-full px-4 sm:px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all text-sm text-gray-800"
-              />
-            </div>
-
-            {/* Alamat (Opsional) */}
-            <div className="space-y-1.5">
-              <label className="text-xs sm:text-sm font-bold text-gray-700 ml-1 flex items-center gap-1.5">
-                <MapPin size={15} className="text-[#001D3D]"/> Alamat (Opsional)
-              </label>
-              <input 
-                type="text" 
-                value={customer.address} 
-                onChange={e => setCustomer(c => ({ ...c, address: e.target.value }))}
-                placeholder="Alamat (opsional)" 
-                className="w-full px-4 sm:px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-[#001D3D] focus:border-transparent outline-none transition-all text-sm text-gray-800"
-              />
-            </div>
-
-            <button 
-              onClick={handleRegisterSubmit}
-              className="w-full mt-4 py-4 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-black shadow-lg shadow-blue-900/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-sm sm:text-base cursor-pointer"
+            {/* Form Input (Tanpa Login: Meja, Nama, No. HP, Email) */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleRegisterSubmit()
+              }}
+              className="p-5 sm:p-7 space-y-4"
             >
-              <span>Mulai Pilih Menu</span>
-              <ChevronRight size={18} className="text-[#FFC300]"/>
-            </button>
+              {/* Nomor Meja */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-700 ml-1 flex items-center gap-1.5">
+                  <UtensilsCrossed size={14} className="text-[#001D3D]"/> Nomor Meja <span className="text-red-500">*</span>
+                </label>
+                <input 
+                  type="text" 
+                  value={customer.table} 
+                  onChange={e => setCustomer(c => ({ ...c, table: e.target.value }))}
+                  placeholder="Contoh: Meja 04" 
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:bg-white focus:ring-2 focus:ring-[#001D3D]/15 focus:border-[#001D3D] outline-none transition-all text-sm font-bold text-gray-800"
+                  required
+                />
+              </div>
+
+              {/* Nama Pemesan */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-700 ml-1 flex items-center gap-1.5">
+                  <User size={14} className="text-[#001D3D]"/> Nama Pemesan <span className="text-red-500">*</span>
+                </label>
+                <input 
+                  type="text" 
+                  value={customer.name} 
+                  onChange={e => setCustomer(c => ({ ...c, name: e.target.value }))}
+                  placeholder="Masukkan nama Anda" 
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:bg-white focus:ring-2 focus:ring-[#001D3D]/15 focus:border-[#001D3D] outline-none transition-all text-sm text-gray-800 font-medium"
+                  required
+                />
+              </div>
+
+              {/* No. Handphone / WhatsApp */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-700 ml-1 flex items-center gap-1.5">
+                  <Phone size={14} className="text-[#001D3D]"/> No. WhatsApp / HP <span className="text-gray-400 font-medium">(Opsional)</span>
+                </label>
+                <input 
+                  type="tel" 
+                  value={customer.phone} 
+                  onChange={e => setCustomer(c => ({ ...c, phone: e.target.value }))}
+                  placeholder="08xxxxxxxxxx" 
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:bg-white focus:ring-2 focus:ring-[#001D3D]/15 focus:border-[#001D3D] outline-none transition-all text-sm text-gray-800"
+                />
+                <p className="text-[11px] text-gray-400 ml-1">Untuk menerima struk digital &amp; update status pesanan.</p>
+              </div>
+
+              {/* Email (Opsional) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-700 ml-1 flex items-center gap-1.5">
+                  <Mail size={14} className="text-[#001D3D]"/> Email <span className="text-gray-400 font-medium">(Opsional)</span>
+                </label>
+                <input 
+                  type="email" 
+                  value={customer.email} 
+                  onChange={e => setCustomer(c => ({ ...c, email: e.target.value }))}
+                  placeholder="email@contoh.com" 
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl focus:bg-white focus:ring-2 focus:ring-[#001D3D]/15 focus:border-[#001D3D] outline-none transition-all text-sm text-gray-800"
+                />
+              </div>
+
+              <button 
+                type="submit"
+                className="w-full mt-2 py-3.5 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-black shadow-lg shadow-blue-900/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-sm sm:text-base cursor-pointer"
+              >
+                <span>Mulai Pilih Menu</span>
+                <ChevronRight size={18} className="text-[#FFC300]"/>
+              </button>
+
+              <p className="text-[11px] text-center text-gray-400 pt-1">
+                Alur: Pilih Menu → Bayar di Kasir → Pesanan Dimasak
+              </p>
+            </form>
           </div>
         </div>
       </div>
@@ -468,11 +502,11 @@ export default function OnlineStore() {
     ]
 
     return (
-      <div className="flex flex-col h-screen w-full bg-[#f8fafc] text-gray-900 font-sans max-w-lg mx-auto border-x border-gray-200 shadow-xl select-none">
+      <div className="flex flex-col h-dvh w-full bg-[#f8fafc] text-gray-900 font-sans max-w-lg mx-auto border-x border-gray-200 shadow-xl select-none overflow-hidden">
         
-        {/* Header (Persis Cart.jsx) */}
-        <header className="sticky top-0 z-50 shrink-0 bg-white/80 backdrop-blur-xl border-b border-gray-200/60 shadow-[0_2px_15px_rgba(0,0,0,0.03)] pt-[env(safe-area-inset-top,0px)]">
-          <div className="h-14 sm:h-16 px-4 flex items-center justify-between">
+        {/* Header */}
+        <header className="shrink-0 bg-white/95 backdrop-blur-xl border-b border-gray-200/60 shadow-[0_2px_15px_rgba(0,0,0,0.03)] pt-[env(safe-area-inset-top,0px)] z-20">
+          <div className="h-14 px-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <button 
                 onClick={() => setStep('menu')} 
@@ -481,7 +515,7 @@ export default function OnlineStore() {
               >
                 <ArrowLeft size={22} strokeWidth={2.5} />
               </button>
-              <h1 className="font-black text-base sm:text-lg tracking-tight leading-normal py-0.5 text-gray-900">
+              <h1 className="font-black text-base tracking-tight text-gray-900">
                 Detail Pesanan
               </h1>
             </div>
@@ -499,7 +533,7 @@ export default function OnlineStore() {
         </header>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-48 sm:pb-40">
+        <div className="flex-1 overflow-y-auto overscroll-contain pb-6">
           
           {errorMessage && (
             <div className="m-4 flex items-center gap-2 p-3.5 bg-red-50 text-red-700 rounded-2xl border border-red-200 text-xs font-bold">
@@ -659,7 +693,7 @@ export default function OnlineStore() {
               />
             </div>
 
-            {/* PEMBERITAHUAN METODE PEMBAYARAN: STRICTLY BAYAR DI KASIR */}
+            {/* PEMBERITAHUAN METODE PEMBAYARAN: STRICTLY BAYAR DI KASIR SEBELUM DIMASAK */}
             <div className="mt-4 bg-gradient-to-br from-amber-50 to-orange-50/50 p-4 rounded-2xl border border-amber-200/80 shadow-xs">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 bg-[#001D3D] text-[#FFC300] rounded-xl flex items-center justify-center shrink-0 shadow-sm mt-0.5">
@@ -667,10 +701,10 @@ export default function OnlineStore() {
                 </div>
                 <div>
                   <h4 className="font-black text-xs sm:text-sm text-[#001D3D]">
-                    Pembayaran Langsung di Kasir
+                    Wajib Bayar di Kasir Sebelum Dimasak
                   </h4>
                   <p className="text-[11px] text-gray-600 leading-relaxed mt-1">
-                    Pesanan Anda akan langsung diteruskan ke sistem kasir dan dapur. Silakan menuju kasir untuk melakukan pembayaran (<span className="font-bold text-gray-800">Tunai, QRIS Kasir, atau Kartu Debit</span>) dengan menyebutkan <span className="font-bold text-[#001D3D]">Nomor Antrean</span> yang Anda dapatkan.
+                    Pemesanan mandiri (QR) tidak mendukung Open Bill. Setelah kirim pesanan, silakan segera menuju kasir untuk membayar (<span className="font-bold text-gray-800">Tunai atau QRIS Kasir</span>) dengan menyebutkan <span className="font-bold text-[#001D3D]">Nomor Antrean</span> agar pesanan langsung dimasak.
                   </p>
                 </div>
               </div>
@@ -678,40 +712,37 @@ export default function OnlineStore() {
           </div>
         </div>
 
-        {/* Summary Floating Bar at Bottom (Persis Cart.jsx) */}
+        {/* Summary Footer Bar (Flex shrink-0: tidak menutupi konten saat scroll / keyboard muncul) */}
         {cart.length > 0 && (
-          <div className="fixed bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-white via-white/95 to-transparent pointer-events-none z-20 pb-safe max-w-lg mx-auto">
-            <div className="pointer-events-auto">
-              <div className="bg-white border border-gray-200 rounded-3xl shadow-2xl p-4 sm:p-5 flex flex-col gap-3">
-                <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                  <div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Subtotal ({cartCount} menu)</p>
-                    <p className="font-bold text-xs text-gray-600">Rp{cartTotal.toLocaleString('id-ID')}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total Bayar</p>
-                    <p className="font-black text-lg sm:text-xl text-[#001D3D]">Rp{cartTotal.toLocaleString('id-ID')}</p>
-                  </div>
+          <div className="shrink-0 p-3 sm:p-4 bg-white border-t border-gray-200/80 shadow-[0_-6px_20px_rgba(0,0,0,0.06)] z-20 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total ({cartCount} menu)</p>
+                  <p className="font-black text-lg sm:text-xl text-[#001D3D]">Rp{cartTotal.toLocaleString('id-ID')}</p>
                 </div>
-
-                <button 
-                  onClick={handlePlaceOrder}
-                  disabled={isSubmitting}
-                  className="w-full py-4 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-black text-sm tracking-wider flex items-center justify-center gap-2 shadow-xl shadow-blue-900/30 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"/>
-                      <span>Mengirim Pesanan ke Kasir & Dapur...</span>
-                    </div>
-                  ) : (
-                    <>
-                      <Send size={16} className="text-[#FFC300]"/>
-                      <span>Kirim Pesanan & Bayar di Kasir</span>
-                    </>
-                  )}
-                </button>
+                <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-lg">
+                  Bayar di Kasir
+                </span>
               </div>
+
+              <button 
+                onClick={handlePlaceOrder}
+                disabled={isSubmitting}
+                className="w-full py-3.5 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-black text-sm tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-900/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isSubmitting ? (
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"/>
+                    <span>Mengirim Pesanan...</span>
+                  </div>
+                ) : (
+                  <>
+                    <Send size={16} className="text-[#FFC300]"/>
+                    <span>Kirim Pesanan &amp; Bayar di Kasir</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         )}
@@ -720,52 +751,79 @@ export default function OnlineStore() {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // 3. STEP: HALAMAN PELACAKAN STATUS PESANAN (DESAIN LAMA YANG DIMINTA)
+  // 3. STEP: HALAMAN PELACAKAN STATUS PESANAN (RESPONSIVE & SCROLLABLE)
   // ─────────────────────────────────────────────────────────────
   if (step === 'success') {
     const st = orderResult?.status || 'pending'
     return (
-      <div className="min-h-screen bg-[#f8f9fa] overflow-y-auto max-w-lg mx-auto border-x border-gray-200 shadow-xl select-none">
-        <div className="p-4 pt-6 pb-20 space-y-4">
+      <div className="flex flex-col h-dvh w-full bg-[#f8f9fa] max-w-lg mx-auto border-x border-gray-200 shadow-xl select-none overflow-hidden">
+        <header className="shrink-0 bg-white border-b border-gray-100 px-4 h-14 flex items-center justify-between pt-[env(safe-area-inset-top,0px)]">
+          <span className="font-black text-base text-gray-900">Status Pesanan</span>
+          <StatusBadge status={st}/>
+        </header>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-10 space-y-4">
           
-          {/* Kartu Status Header (Desain Lama) */}
-          <div className="bg-white rounded-3xl p-6 shadow-md border border-gray-100 text-center relative overflow-hidden">
-            <div className="bg-[#001D3D] text-white py-1.5 px-4 rounded-full inline-block text-[10px] font-black uppercase tracking-widest mb-3">
-              Pesanan Daring Berhasil Terkirim!
+          {/* Kartu Status Header */}
+          <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 text-center relative overflow-hidden">
+            <div className="bg-[#001D3D] text-white py-1 px-3.5 rounded-full inline-block text-[10px] font-black uppercase tracking-widest mb-3">
+              Pesanan Berhasil Terkirim
             </div>
 
-            <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md ${st === 'completed' ? 'bg-emerald-500 text-white' : st === 'cancelled' ? 'bg-red-500 text-white' : 'bg-[#001D3D] text-[#FFC300]'}`}>
-              {st === 'completed' ? <CheckCircle size={32}/> : st === 'cancelled' ? <X size={32}/> : <ChefHat size={32} className="animate-pulse"/>}
+            <div className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md ${st === 'completed' ? 'bg-emerald-500 text-white' : st === 'cancelled' ? 'bg-red-500 text-white' : st === 'confirmed' ? 'bg-blue-600 text-white' : 'bg-amber-400 text-[#001D3D]'}`}>
+              {st === 'completed' ? <CheckCircle size={30}/> : st === 'cancelled' ? <X size={30}/> : st === 'confirmed' ? <ChefHat size={30} className="animate-pulse"/> : <Clock size={30} className="animate-pulse"/>}
             </div>
 
-            <h2 className="text-xl font-black text-gray-900 mb-0.5">
-              {st === 'completed' ? 'Pesanan Telah Selesai!' : st === 'confirmed' ? 'Sedang Dimasak di Dapur' : st === 'cancelled' ? 'Pesanan Dibatalkan' : 'Pesanan Diterima Dapur'}
+            <h2 className="text-lg sm:text-xl font-black text-gray-900 mb-1">
+              {st === 'completed'
+                ? 'Pesanan Siap Saji!'
+                : st === 'confirmed'
+                ? 'Pesanan Sedang Dimasak'
+                : st === 'cancelled'
+                ? 'Pesanan Dibatalkan'
+                : 'Menunggu Pembayaran di Kasir'}
             </h2>
-            <p className="text-gray-500 text-xs">
-              {st === 'completed' ? 'Terima kasih, silakan nikmati hidangan Anda!' : 'Mohon menunggu, koki kami sedang menyiapkan hidangan segar untuk Anda.'}
+            <p className="text-gray-500 text-xs leading-relaxed max-w-xs mx-auto">
+              {st === 'completed'
+                ? 'Hidangan Anda telah siap disajikan. Terima kasih, selamat menikmati!'
+                : st === 'confirmed'
+                ? 'Pembayaran diterima! Koki kami sedang menyiapkan hidangan segar untuk Anda.'
+                : st === 'cancelled'
+                ? 'Maaf, pesanan Anda telah dibatalkan oleh kasir.'
+                : 'Silakan lakukan pembayaran di kasir terlebih dahulu dengan menyebutkan Nomor Antrean agar pesanan segera dimasak.'}
             </p>
 
-            {/* Stepper Status Realtime (Desain Lama) */}
-            <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-center relative">
-              <div className="flex-1 flex flex-col items-center">
-                <div className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                  ✓
+            {/* Stepper Status Realtime: Menunggu Pembayaran → Dimasak → Siap Saji */}
+            <div className="mt-5 pt-4 border-t border-gray-100 grid grid-cols-3 items-start gap-2 relative">
+              <div className="flex flex-col items-center">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
+                  st === 'confirmed' || st === 'completed'
+                    ? 'bg-emerald-500 text-white'
+                    : st === 'cancelled'
+                    ? 'bg-red-500 text-white'
+                    : 'bg-amber-400 text-[#001D3D] animate-pulse'
+                }`}>
+                  {st === 'confirmed' || st === 'completed' ? '✓' : '1'}
                 </div>
-                <span className="text-[10px] font-bold text-gray-700 mt-1">Diterima</span>
+                <span className="text-[10px] font-bold text-gray-700 mt-1.5 leading-tight">Menunggu<br/>Pembayaran</span>
               </div>
-              <div className="w-12 h-0.5 bg-emerald-500 -mt-4"/>
-              <div className="flex-1 flex flex-col items-center">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${st === 'confirmed' || st === 'completed' ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-white animate-pulse'}`}>
-                  2
+              <div className="flex flex-col items-center">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
+                  st === 'completed'
+                    ? 'bg-emerald-500 text-white'
+                    : st === 'confirmed'
+                    ? 'bg-blue-600 text-white animate-pulse'
+                    : 'bg-gray-200 text-gray-400'
+                }`}>
+                  {st === 'completed' ? '✓' : '2'}
                 </div>
-                <span className="text-[10px] font-bold text-gray-700 mt-1">Dimasak</span>
+                <span className="text-[10px] font-bold text-gray-700 mt-1.5 leading-tight">Dimasak</span>
               </div>
-              <div className={`w-12 h-0.5 -mt-4 ${st === 'completed' ? 'bg-emerald-500' : 'bg-gray-200'}`}/>
-              <div className="flex-1 flex flex-col items-center">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${st === 'completed' ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-400'}`}>
-                  3
+              <div className="flex flex-col items-center">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${st === 'completed' ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-400'}`}>
+                  {st === 'completed' ? '✓' : '3'}
                 </div>
-                <span className="text-[10px] font-bold text-gray-700 mt-1">Siap Saji</span>
+                <span className="text-[10px] font-bold text-gray-700 mt-1.5 leading-tight">Siap Saji</span>
               </div>
             </div>
 
@@ -806,9 +864,14 @@ export default function OnlineStore() {
             <div className="border-t border-dashed border-gray-200 pt-3 space-y-2">
               <span className="text-xs font-bold text-gray-500 block mb-1">Menu yang Dipesan:</span>
               {(orderResult?.items || []).map((it, i) => (
-                <div key={i} className="flex justify-between text-xs">
-                  <span className="text-gray-700 font-medium">{it.quantity}x {it.menuName || it.name}</span>
-                  <span className="font-bold text-gray-900">Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}</span>
+                <div key={i} className="space-y-0.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-700 font-medium">{it.quantity}x {it.menuName || it.name}</span>
+                    <span className="font-bold text-gray-900">Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}</span>
+                  </div>
+                  {it.notes && (
+                    <p className="text-[11px] text-amber-700 italic pl-3">↳ {it.notes}</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -821,18 +884,28 @@ export default function OnlineStore() {
 
           {/* Tombol Aksi */}
           <div className="space-y-2.5">
-            <button 
-              onClick={handleDownloadReceipt} 
-              className="w-full py-3.5 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Download size={16} className="text-[#FFC300]"/> Unduh Struk Digital (PNG)
-            </button>
+            {(st === 'completed' || st === 'confirmed') ? (
+              <button 
+                onClick={() => setShowReceiptModal(true)} 
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Download size={16} /> Lihat &amp; Unduh Struk Digital (Kasir)
+              </button>
+            ) : (
+              <button 
+                onClick={handleDownloadReceipt} 
+                className="w-full py-3.5 bg-[#001D3D] hover:bg-black text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Download size={16} className="text-[#FFC300]"/> Unduh Slip Antrean Pembayaran (PNG)
+              </button>
+            )}
 
             <button 
               onClick={() => {
                 setStep('menu')
                 setOrderResult(null)
                 setOrderNotes('')
+                setShowReceiptModal(false)
               }} 
               className="w-full py-3 bg-white hover:bg-gray-50 text-[#001D3D] border border-gray-200 rounded-2xl font-bold text-sm text-center active:scale-95 transition-all cursor-pointer"
             >
@@ -840,6 +913,25 @@ export default function OnlineStore() {
             </button>
           </div>
         </div>
+
+        {/* Modal Struk Digital Resmi (Identik dengan Struk Kasir) */}
+        {showReceiptModal && orderResult && (
+          <ShareReceiptModal
+            transaction={{
+              ...orderResult,
+              total: orderResult.totalAmount || 0,
+              method: orderResult.paymentType && orderResult.paymentType !== 'pending' ? orderResult.paymentType : 'CASH',
+              received: orderResult.totalAmount || 0,
+              change: 0,
+              cashierName: orderResult.cashierName && orderResult.cashierName !== '-' ? orderResult.cashierName : 'Kasir',
+              customerName: orderResult.customerName || `${customer.name} (${customer.table})`,
+              timestamp: new Date(orderResult.createdAt || Date.now()).toLocaleString('id-ID', {
+                day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
+              })
+            }}
+            onClose={() => setShowReceiptModal(false)}
+          />
+        )}
       </div>
     )
   }
@@ -874,7 +966,7 @@ export default function OnlineStore() {
   const activeSortLabel = SORT_OPTIONS.find(o => o.id === sortBy)?.label || 'Urutan Terbaru'
 
   return (
-    <div className="flex flex-col h-screen bg-[#f8fafc] max-w-lg mx-auto border-x border-gray-200 shadow-xl relative select-none">
+    <div className="flex flex-col h-dvh bg-[#f8fafc] max-w-lg mx-auto border-x border-gray-200 shadow-xl relative select-none overflow-hidden">
       
       {/* Top Bar (Persis KatalogList.jsx) */}
       <div className="shrink-0 bg-white border-b border-gray-100 z-20">
@@ -926,20 +1018,34 @@ export default function OnlineStore() {
           )}
         </div>
 
-        {/* Customer & Meja Info Bar (Bersih, Privasi Aman) */}
-        <div className="px-4 sm:px-5 py-2 bg-blue-50/50 flex items-center justify-between border-t border-b border-blue-100/50">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"/>
-            <span className="text-xs font-bold text-gray-700">
+        {/* Customer & Meja Info Bar (Bersih, Privasi Aman) + Tombol Riwayat Pesanan Saya */}
+        <div className="px-4 sm:px-5 py-2 bg-blue-50/50 flex items-center justify-between gap-2 border-t border-b border-blue-100/50">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"/>
+            <span className="text-xs font-bold text-gray-700 truncate">
               {customer.table} • {customer.name}
             </span>
           </div>
-          <button 
-            onClick={() => setStep('register')} 
-            className="text-[11px] font-bold text-[#001D3D] hover:underline cursor-pointer"
-          >
-            Ubah Data
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {orderHistory.length > 0 && (
+              <button
+                onClick={() => {
+                  setShowHistoryModal(true)
+                  refreshOrderHistory()
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-black text-white bg-[#001D3D] hover:bg-black px-2.5 py-1 rounded-lg shadow-xs cursor-pointer transition-all active:scale-95"
+              >
+                <ReceiptText size={12} className="text-[#FFC300]" />
+                <span>Pesanan ({orderHistory.length})</span>
+              </button>
+            )}
+            <button 
+              onClick={() => setStep('register')} 
+              className="text-[11px] font-bold text-[#001D3D] hover:underline cursor-pointer"
+            >
+              Ubah
+            </button>
+          </div>
         </div>
 
         {/* Categories Carousel (Persis KatalogList.jsx) */}
@@ -970,8 +1076,8 @@ export default function OnlineStore() {
         </div>
       </div>
 
-      {/* Main Content Area (Persis KatalogList.jsx) */}
-      <div className={`flex-1 overflow-y-auto no-scrollbar px-4 sm:px-5 pt-3 ${cartCount > 0 ? 'pb-28' : 'pb-10'} bg-[#f8fafc]`}>
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-3 pb-6 bg-[#f8fafc]">
         
         {/* Filters & Sorting Info */}
         <div className="flex items-center justify-between mb-3 relative">
@@ -1068,11 +1174,9 @@ export default function OnlineStore() {
         )}
       </div>
 
-      {/* ─────────────────────────────────────────────────────────────
-          FLOATING BOTTOM CART BAR (PERSIS POS MOBILE - MENUJU KERANJANG)
-          ───────────────────────────────────────────────────────────── */}
+      {/* BOTTOM CART BAR (Flex shrink-0: tidak menutupi item menu terbawah di mobile) */}
       {cartCount > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 p-3 sm:p-4 bg-white/95 backdrop-blur-md border-t border-gray-200/80 shadow-[0_-8px_25px_rgba(0,0,0,0.12)] max-w-lg mx-auto pb-safe">
+        <div className="shrink-0 z-30 p-3 sm:p-4 bg-white/95 backdrop-blur-md border-t border-gray-200/80 shadow-[0_-6px_20px_rgba(0,0,0,0.08)] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setStep('cart')}
             className="w-full bg-[#001D3D] hover:bg-black text-white rounded-2xl py-3.5 px-4 flex items-center justify-between shadow-xl shadow-blue-900/30 transition-all active:scale-[0.98] cursor-pointer"
@@ -1187,6 +1291,118 @@ export default function OnlineStore() {
           </div>
         </div>
       )}
+      {/* Modal Riwayat Pesanan & Struk Sebelumnya */}
+      {showHistoryModal && (
+        <div
+          className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setShowHistoryModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl max-h-[85dvh] flex flex-col animate-in slide-in-from-bottom-8 duration-300"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 shrink-0">
+              <div>
+                <h3 className="font-black text-base text-gray-900">Riwayat Pesanan Saya</h3>
+                <p className="text-[11px] text-gray-400">Lihat status &amp; unduh struk pesanan sebelumnya</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={refreshOrderHistory}
+                  className="p-2 rounded-full text-gray-500 hover:bg-gray-100 cursor-pointer"
+                  title="Perbarui Status"
+                >
+                  <RefreshCw size={16} />
+                </button>
+                <button
+                  onClick={() => setShowHistoryModal(false)}
+                  className="p-2 rounded-full text-gray-500 hover:bg-gray-100 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain py-3 space-y-3">
+              {orderHistory.map((ord) => {
+                const isPaid = ord.status === 'confirmed' || ord.status === 'completed'
+                return (
+                  <div key={ord.orderNo} className="bg-gray-50 border border-gray-100 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-black text-sm text-gray-900">{ord.orderNo} · Antrean #{ord.queueNo || '-'}</p>
+                        <p className="text-[11px] text-gray-400">
+                          {new Date(ord.createdAt || Date.now()).toLocaleString('id-ID', {
+                            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+                          })}
+                        </p>
+                      </div>
+                      <StatusBadge status={ord.status || 'pending'} />
+                    </div>
+
+                    <div className="text-xs text-gray-600 space-y-0.5">
+                      {(ord.items || []).slice(0, 3).map((it, idx) => (
+                        <div key={idx} className="flex justify-between">
+                          <span className="truncate pr-2">{it.quantity}x {it.menuName || it.name}</span>
+                          <span className="font-bold shrink-0">Rp{((it.price || 0) * (it.quantity || 1)).toLocaleString('id-ID')}</span>
+                        </div>
+                      ))}
+                      {(ord.items || []).length > 3 && (
+                        <p className="text-[10px] text-gray-400 italic">+ {ord.items.length - 3} menu lainnya</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-gray-200/70">
+                      <span className="font-black text-sm text-[#001D3D]">
+                        Rp{(ord.totalAmount || 0).toLocaleString('id-ID')}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setOrderResult(ord)
+                            setShowHistoryModal(false)
+                            setStep('success')
+                          }}
+                          className="px-3 py-1.5 bg-white border border-gray-200 rounded-xl text-[11px] font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                        >
+                          Status
+                        </button>
+                        {isPaid && (
+                          <button
+                            onClick={() => setReceiptTarget(ord)}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download size={12} /> Struk
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Struk Digital dari Riwayat Pesanan */}
+      {receiptTarget && (
+        <ShareReceiptModal
+          transaction={{
+            ...receiptTarget,
+            total: receiptTarget.totalAmount || 0,
+            method: receiptTarget.paymentType && receiptTarget.paymentType !== 'pending' ? receiptTarget.paymentType : 'CASH',
+            received: receiptTarget.totalAmount || 0,
+            change: 0,
+            cashierName: receiptTarget.cashierName && receiptTarget.cashierName !== '-' ? receiptTarget.cashierName : 'Kasir',
+            customerName: receiptTarget.customerName || `${customer.name} (${customer.table})`,
+            timestamp: new Date(receiptTarget.createdAt || Date.now()).toLocaleString('id-ID', {
+              day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
+            })
+          }}
+          onClose={() => setReceiptTarget(null)}
+        />
+      )}
     </div>
   )
 }
@@ -1200,9 +1416,9 @@ function StatusBadge({ status }) {
     cancelled: 'bg-red-100 text-red-800 border-red-200'
   }
   const l = {
-    pending: 'Menunggu Konfirmasi',
-    confirmed: 'Sedang Dimasak',
-    completed: 'Siap Disajikan',
+    pending: 'Menunggu Pembayaran',
+    confirmed: 'Dimasak',
+    completed: 'Siap Saji',
     cancelled: 'Dibatalkan'
   }
   return (

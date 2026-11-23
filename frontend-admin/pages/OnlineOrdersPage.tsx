@@ -32,7 +32,12 @@ const OnlineOrdersPage: React.FC = () => {
   }, []);
 
   const handleUpdateStatus = async (id: number, status: string, paymentType?: string) => {
-    if (!window.confirm(`Yakin ingin mengubah status pesanan menjadi ${status.toUpperCase()}?`)) return;
+    const labelMap: Record<string, string> = {
+      confirmed: `DIMASAK (Pembayaran ${paymentType || 'Tunai'} diterima)`,
+      completed: 'SIAP SAJI / SELESAI',
+      cancelled: 'DIBATALKAN'
+    };
+    if (!window.confirm(`Yakin ingin mengubah status pesanan menjadi ${labelMap[status] || status.toUpperCase()}?`)) return;
     try {
       const token = localStorage.getItem('token');
       const body: any = { status };
@@ -45,7 +50,6 @@ const OnlineOrdersPage: React.FC = () => {
       });
 
       if (res.ok) {
-        // Jika selesai, kita bisa hapus dari list atau biarkan hilang otomatis saat fetch
         fetchOrders();
       } else {
         alert('Gagal mengupdate pesanan');
@@ -113,9 +117,13 @@ const OnlineOrdersPage: React.FC = () => {
               <div className="bg-emerald-50 p-5 border-b border-emerald-100/50">
                 <div className="flex justify-between items-start mb-2">
                   <div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase bg-white text-emerald-600 shadow-sm">
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase shadow-sm ${
+                      order.status === 'pending'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-blue-100 text-blue-800'
+                    }`}>
                       {order.status === 'pending' ? <Clock size={12}/> : <Check size={12}/>}
-                      {order.status === 'pending' ? 'MENUNGGU' : 'DIKONFIRMASI'}
+                      {order.status === 'pending' ? 'MENUNGGU PEMBAYARAN' : 'DIMASAK'}
                     </span>
                   </div>
                   <span className="text-xl font-black text-emerald-900">#{order.queueNo || '-'}</span>
@@ -139,11 +147,16 @@ const OnlineOrdersPage: React.FC = () => {
 
                 <div className="space-y-2 border-l-2 border-emerald-100 pl-3">
                   {(order.items || []).map((item: any, idx: number) => (
-                    <div key={idx} className="flex justify-between items-center text-sm">
-                      <span className="text-gray-700">
-                        <b className="text-emerald-600">{item.quantity}x</b> {item.menuName}
-                      </span>
-                      <span className="font-bold text-gray-900">Rp {(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                    <div key={idx} className="space-y-0.5">
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-gray-700">
+                          <b className="text-emerald-600">{item.quantity}x</b> {item.menuName}
+                        </span>
+                        <span className="font-bold text-gray-900">Rp {(item.price * item.quantity).toLocaleString('id-ID')}</span>
+                      </div>
+                      {item.notes && (
+                        <p className="text-[11px] text-amber-700 italic pl-4">↳ {item.notes}</p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -158,17 +171,20 @@ const OnlineOrdersPage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   {order.status === 'pending' ? (
                     <>
-                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'cancelled')} className="py-2.5 rounded-xl border-2 border-red-100 text-red-600 font-bold text-xs hover:bg-red-50 transition-all">
-                        Tolak
+                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'confirmed', 'CASH')} className="py-2.5 rounded-xl bg-emerald-500 text-white font-bold text-xs hover:bg-emerald-600 shadow-md shadow-emerald-500/20 transition-all">
+                        Bayar Tunai & Masak
                       </button>
-                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'confirmed')} className="py-2.5 rounded-xl bg-emerald-500 text-white font-bold text-xs hover:bg-emerald-600 shadow-md shadow-emerald-500/20 transition-all">
-                        Konfirmasi
+                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'confirmed', 'QRIS')} className="py-2.5 rounded-xl bg-[#001D3D] text-white font-bold text-xs hover:bg-blue-900 shadow-md transition-all">
+                        Bayar QRIS & Masak
+                      </button>
+                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'cancelled')} className="col-span-full py-2 rounded-xl border-2 border-red-100 text-red-600 font-bold text-xs hover:bg-red-50 transition-all">
+                        Tolak / Batalkan
                       </button>
                     </>
                   ) : (
                     <>
-                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'completed', 'cash')} className="py-2.5 rounded-xl bg-[#001D3D] text-white font-bold text-xs hover:bg-blue-900 shadow-md transition-all col-span-full">
-                        Bayar & Selesaikan
+                      <button onClick={() => handleUpdateStatus(order.id_transaction, 'completed')} className="py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 shadow-md transition-all col-span-full">
+                        Tandai Siap Saji / Selesai
                       </button>
                     </>
                   )}

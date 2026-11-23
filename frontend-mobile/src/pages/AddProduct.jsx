@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
-import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package, Layers, Sparkles } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { ChevronLeft, Image as ImageIcon, ChevronRight, Search, Plus, X, BarChart3, History, AlertCircle, Trash2, Tag, DollarSign, Package, Layers, Sparkles, Upload } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
+import { compressProductImage } from '../utils/imageCompress'
 import UIModal from '../components/UIModal'
 
 export default function AddProduct({ onBack, categories, onRefreshCategories, initialData, hideHeader = false }) {
@@ -35,11 +36,16 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
   // Form States
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [costPrice, setCostPrice] = useState('');
   const [prices, setPrices] = useState({ takeaway: '', delivery: '', dinein: '' });
   const [hasVariants, setHasVariants] = useState(false);
   const [variants, setVariants] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [description, setDescription] = useState('');
+  const [image, setImage] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageMeta, setImageMeta] = useState(null);
+  const fileInputRef = useRef(null);
   const [categorySearch, setCategorySearch] = useState('');
 
   // Stock States
@@ -58,6 +64,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
     if (initialData) {
       setName(initialData.name || '');
       setPrice(initialData.price?.toString() || '');
+      setCostPrice(initialData.costPrice ? initialData.costPrice.toString() : '');
       setPrices({
         takeaway: initialData.priceTakeaway?.toString() || '',
         delivery: initialData.priceDelivery?.toString() || '',
@@ -81,6 +88,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
       setSelectedCategory(categories.find(c => c.id_category === initialData.id_category) || null);
       setDescription(initialData.description || '');
+      setImage(initialData.image || '');
       setTrackStock(initialData.trackStock || false);
       setCurrentStock(initialData.stock || 0);
       setMinStock(initialData.minStock?.toString() || '0');
@@ -205,6 +213,7 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         id: v.id || `var_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
         name: v.name.trim(),
         price: getNum(v.price || v.priceDineIn),
+        costPrice: v.costPrice ? getNum(v.costPrice) : getNum(costPrice),
         priceDineIn: v.priceDineIn ? getNum(v.priceDineIn) : getNum(v.price),
         priceTakeaway: v.priceTakeaway ? getNum(v.priceTakeaway) : (v.priceDineIn ? getNum(v.priceDineIn) : getNum(v.price)),
         stock: v.stock ? getNum(v.stock) : null
@@ -214,6 +223,10 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         ? formattedVariants[0].price
         : getNum(price);
 
+      const primaryCostPrice = hasVariants && formattedVariants?.length > 0
+        ? formattedVariants[0].costPrice
+        : getNum(costPrice);
+
       const hasActualVars = Boolean(hasVariants && formattedVariants && formattedVariants.length > 0);
 
       const payload = {
@@ -221,12 +234,14 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         id_category: selectedCategory?.id_category ? Number(selectedCategory.id_category) : null,
         categoryName: selectedCategory?.name || 'Lainnya',
         price: primaryPrice,
+        costPrice: primaryCostPrice,
         priceTakeaway: showMultiPrice ? getNum(prices.takeaway) : null,
         priceDelivery: showMultiPrice ? getNum(prices.delivery) : null,
         priceDineIn: showMultiPrice ? getNum(prices.dinein) : null,
         trackStock,
         stock: Number(finalStockPreview),
         minStock: Number(minStock) || 0,
+        image: image || null,
         description,
         hasVariants: hasActualVars,
         variants: hasActualVars ? formattedVariants : null,
@@ -337,6 +352,32 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
         confirmText: 'Tutup',
         onConfirm: () => setModalConfig(null)
       });
+    }
+  };
+
+  const handleImageFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const compressed = await compressProductImage(file, 600, 0.78);
+      const res = await fetchWithAuth('/api/upload/product-image', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl: compressed.dataUrl, filename: name || file.name })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setImage(data.url);
+        setImageMeta({ sizeKB: data.sizeKB || compressed.sizeKB, originalSizeKB: compressed.originalSizeKB });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showWarn(err.error || 'Gagal mengunggah foto produk.');
+      }
+    } catch (err) {
+      showWarn(err.message || 'Gagal memproses gambar produk.');
+    } finally {
+      setUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -532,15 +573,60 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
       <main className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-8 pb-32">
         {activeTab === 'informasi' && (
           <>
-            {/* Image Placeholder */}
+            {/* Image Upload & Preview */}
             <div className="relative group">
-              <div className="w-full aspect-[4/3] bg-gray-50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-gray-100 group-hover:bg-blue-50 transition-colors cursor-pointer overflow-hidden">
-                <div className="text-center">
-                  <div className="w-16 h-16 bg-white rounded-2xl shadow-sm flex items-center justify-center mx-auto mb-3">
-                    <ImageIcon size={24} className="text-gray-300" />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageFileChange}
+                className="hidden"
+              />
+              <div
+                onClick={() => !uploadingImage && fileInputRef.current?.click()}
+                className="w-full aspect-[4/3] bg-gray-50 rounded-[2.5rem] flex items-center justify-center border-2 border-dashed border-gray-200 group-hover:bg-blue-50/40 group-hover:border-[#001D3D]/30 transition-all cursor-pointer overflow-hidden relative"
+              >
+                {image ? (
+                  <>
+                    <img src={image} alt={name || 'Foto Produk'} className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                      <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/95 text-[#001D3D] px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg">
+                        <Upload size={14} /> Ganti Foto
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setImage('');
+                        setImageMeta(null);
+                      }}
+                      className="absolute top-3 right-3 w-9 h-9 bg-white/90 hover:bg-red-500 hover:text-white text-gray-700 rounded-full flex items-center justify-center shadow-md transition-colors"
+                      title="Hapus Foto"
+                    >
+                      <X size={16} />
+                    </button>
+                    {imageMeta && (
+                      <span className="absolute bottom-3 left-3 bg-black/70 text-white text-[10px] font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">
+                        WebP · {imageMeta.sizeKB} KB {imageMeta.originalSizeKB > imageMeta.sizeKB ? `(dari ${imageMeta.originalSizeKB} KB)` : ''}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-center px-4">
+                    <div className="w-16 h-16 bg-white rounded-2xl shadow-sm flex items-center justify-center mx-auto mb-3">
+                      {uploadingImage ? (
+                        <div className="w-6 h-6 border-2 border-gray-200 border-t-[#001D3D] rounded-full animate-spin" />
+                      ) : (
+                        <ImageIcon size={24} className="text-gray-400" />
+                      )}
+                    </div>
+                    <p className="text-xs font-black text-gray-600 uppercase tracking-widest">
+                      {uploadingImage ? 'Mengompresi & Mengunggah...' : 'Tambah Foto Produk'}
+                    </p>
+                    <p className="text-[11px] text-gray-400 mt-1">Otomatis dikompresi ke WebP agar hemat penyimpanan</p>
                   </div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Tambah Foto Produk</p>
-                </div>
+                )}
               </div>
             </div>
 
@@ -679,13 +765,33 @@ export default function AddProduct({ onBack, categories, onRefreshCategories, in
 
               {!hasVariants && !showMultiPrice && (
                 <FormField 
-                  label="Harga Standar" 
+                  label="Harga Jual Standar" 
                   icon={<DollarSign size={18} />} 
                   value={formatRupiah(price)} 
                   onChange={(v) => setPrice(cleanNumber(v))} 
                   placeholder="Rp 15.000" 
                 />
               )}
+
+              {/* Harga Modal (HPP) per Porsi — Hanya untuk Laporan Akuntansi */}
+              <div className="bg-amber-50/60 rounded-[2rem] p-5 space-y-2 border border-amber-200/70">
+                <FormField 
+                  label="Harga Modal / HPP per Porsi (Internal)" 
+                  icon={<DollarSign size={18} />} 
+                  value={formatRupiah(costPrice)} 
+                  onChange={(v) => setCostPrice(cleanNumber(v))} 
+                  placeholder="Rp 8.000" 
+                />
+                <p className="text-[11px] text-amber-800/80 px-2 font-medium">
+                  Digunakan untuk menghitung Laba Kotor & Laba Bersih di laporan. Tidak ditampilkan ke pembeli.
+                </p>
+                {Number(cleanNumber(price)) > 0 && Number(cleanNumber(costPrice)) > 0 && (
+                  <p className="text-xs font-black text-emerald-700 px-2">
+                    Estimasi Laba per Porsi: Rp {(Number(cleanNumber(price)) - Number(cleanNumber(costPrice))).toLocaleString('id-ID')} (
+                    {Math.round(((Number(cleanNumber(price)) - Number(cleanNumber(costPrice))) / Number(cleanNumber(price))) * 100)}%)
+                  </p>
+                )}
+              </div>
 
               {!hasVariants && (
                 <div className="bg-gray-50 rounded-[2rem] p-6 space-y-4 border border-gray-100">

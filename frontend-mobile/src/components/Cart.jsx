@@ -299,24 +299,34 @@ export default function Cart({
                     ⚠️ Pilih tipe pesanan
                   </p>
                 )}
+                {onSaveOpenBill && currentOrderType !== 'Makan di tempat' && (
+                  <p className="text-[10px] text-amber-700 font-bold text-center bg-amber-50 border border-amber-200/70 rounded-lg px-2.5 py-1">
+                    Open Bill khusus Makan di Tempat (Take Away wajib bayar di muka)
+                  </p>
+                )}
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   {onSaveOpenBill && (
                     <button
                       type="button"
                       onClick={() => {
+                        if (currentOrderType !== 'Makan di tempat') return
                         const defaultName = editingBill?.customerName || (selectedCustomer?.name && selectedCustomer.name !== 'Umum / Guest' ? selectedCustomer.name : '')
                         setBuyerName(defaultName)
                         setShowOpenBillModal(true)
                       }}
-                      disabled={cartItems.length === 0}
+                      disabled={cartItems.length === 0 || currentOrderType !== 'Makan di tempat'}
                       className={`py-3.5 sm:py-4 px-3 sm:px-4 rounded-xl sm:rounded-2xl font-black text-xs uppercase tracking-wider transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 sm:gap-2 border shrink-0 ${
-                        cartItems.length > 0
+                        cartItems.length > 0 && currentOrderType === 'Makan di tempat'
                           ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100 shadow-sm'
-                          : 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+                          : 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed'
                       }`}
-                      title="Simpan pesanan belum bayar (bayar nanti)"
+                      title={
+                        currentOrderType === 'Makan di tempat'
+                          ? 'Simpan pesanan belum bayar (khusus Dine-In)'
+                          : 'Open Bill hanya untuk pelanggan Makan di Tempat (Dine-In)'
+                      }
                     >
-                      <ReceiptText size={16} className="text-amber-700" />
+                      <ReceiptText size={16} className={currentOrderType === 'Makan di tempat' ? 'text-amber-700' : 'text-gray-400'} />
                       <span>{editingBill ? 'Update Bill' : 'Open Bill'}</span>
                     </button>
                   )}

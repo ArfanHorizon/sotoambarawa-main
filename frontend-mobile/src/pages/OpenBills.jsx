@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { 
   ChevronLeft, 
   ReceiptText, 
@@ -71,129 +72,100 @@ export default function OpenBills({
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#f8fafc] text-gray-900 font-sans">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 shrink-0 bg-white border-b border-gray-100 shadow-sm pt-[env(safe-area-inset-top,0px)]">
-        <div className="min-h-[56px] px-4 py-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={onBack} 
-              className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 rounded-full transition-colors -ml-2 text-gray-700 shrink-0" 
-              aria-label="Kembali"
-            >
-              <ChevronLeft size={22} strokeWidth={2.5} />
-            </button>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-black text-lg text-gray-900 tracking-tight leading-normal py-0.5 select-none">
-                Open Bill
-              </h1>
-              <span className="bg-amber-100 text-amber-900 text-[11px] font-black px-2 py-0.5 rounded-full border border-amber-200">
-                {openBills.length} Tagihan
+    <div className="flex flex-col h-full w-full bg-[#f6f7f9] text-gray-900 font-sans">
+      {/* Compact Sub-bar (menghindari double header dengan TopHeader) */}
+      <div className="shrink-0 bg-white border-b border-gray-200/70 px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button 
+            onClick={onBack} 
+            className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-lg transition-colors text-gray-600 shrink-0" 
+            aria-label="Kembali"
+          >
+            <ChevronLeft size={20} strokeWidth={2.5} />
+          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-sm text-gray-900">Tagihan Aktif</span>
+              <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md tabular-nums">
+                {openBills.length}
               </span>
             </div>
-            <p className="text-[11px] text-gray-400 mt-0.5">
-              Kelola pesanan gantung & bayar nanti pelanggan
+            <p className="text-[11px] text-gray-400 truncate">
+              Khusus Makan di Tempat (Dine-In) · Take Away bayar di muka
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
-          {onRefresh && (
-            <button 
-              onClick={onRefresh} 
-              className="p-2 text-gray-500 hover:text-[#001D3D] hover:bg-gray-100 rounded-xl transition-all"
-              title="Perbarui Data"
-            >
-              <RefreshCw size={18} />
-            </button>
-          )}
-        </div>
-        </div>
-      </header>
+        {onRefresh && (
+          <button 
+            onClick={onRefresh} 
+            className="p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors shrink-0"
+            title="Perbarui Data"
+          >
+            <RefreshCw size={15} />
+          </button>
+        )}
+      </div>
 
       {/* Main Scrollable Area */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 pb-28">
-        {/* Banner: Active Cart Prompt to Save as Open Bill */}
-        {cartItems.length > 0 && onSaveCurrentCartAsOpenBill && (
-          <div className="bg-gradient-to-r from-blue-900 via-[#001D3D] to-blue-950 text-white p-4 rounded-2xl shadow-lg shadow-blue-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                <ReceiptText size={20} className="text-blue-300" />
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 pb-24">
+        <div className="max-w-4xl mx-auto w-full space-y-3.5">
+          {/* Active Cart Bar (Clean white card, tanpa gradien gelap / tombol kuning mencolok) */}
+          {cartItems.length > 0 && onSaveCurrentCartAsOpenBill && (
+            <div className="bg-white border border-gray-200/80 border-l-4 border-l-[#001D3D] rounded-xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
+                  <ReceiptText size={18} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] text-gray-500 font-medium">Keranjang kasir aktif</p>
+                  <p className="text-sm font-bold text-gray-900 tabular-nums">
+                    {cartItems.length} item · Rp{cartTotal.toLocaleString('id-ID')}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-[11px] text-blue-200 uppercase font-bold tracking-wider">Keranjang Aktif Kasir</p>
-                <p className="text-sm font-black">
-                  {cartItems.length} Item • Total: Rp{cartTotal.toLocaleString('id-ID')}
-                </p>
-              </div>
+              <button
+                onClick={onSaveCurrentCartAsOpenBill}
+                className="bg-[#001D3D] hover:bg-black active:scale-[0.98] text-white px-4 py-2.5 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shrink-0"
+              >
+                <Plus size={15} strokeWidth={2.5} />
+                Simpan ke Open Bill
+              </button>
             </div>
-            <button
-              onClick={onSaveCurrentCartAsOpenBill}
-              className="bg-amber-400 hover:bg-amber-300 active:scale-95 text-gray-950 px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow transition-all shrink-0"
-            >
-              <Plus size={16} strokeWidth={3} />
-              Simpan Sebagai Open Bill
-            </button>
-          </div>
-        )}
+          )}
 
-        {/* Search & Filter Bar */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="flex-1 bg-white border border-gray-200 rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-sm focus-within:ring-2 focus-within:ring-blue-100 focus-within:border-[#001D3D] transition-all">
-            <Search size={18} className="text-gray-400 shrink-0" />
+          {/* Search Bar */}
+          <div className="bg-white border border-gray-200/80 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 focus-within:border-gray-400 transition-colors">
+            <Search size={16} className="text-gray-400 shrink-0" />
             <input
               type="text"
               placeholder="Cari nama pembeli atau menu..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full bg-transparent text-sm font-medium outline-none placeholder:text-gray-400"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
             />
             {search && (
               <button onClick={() => setSearch('')} className="text-gray-400 hover:text-gray-600">
-                <X size={16} />
+                <X size={15} />
               </button>
             )}
           </div>
 
-          <div className="flex bg-gray-100 p-1 rounded-2xl shrink-0">
-            {[
-              { id: 'all', label: 'Semua' },
-              { id: 'dine-in', label: 'Makan di Tempat' },
-              { id: 'takeaway', label: 'Bawa Pulang' }
-            ].map(f => (
-              <button
-                key={f.id}
-                onClick={() => setFilterType(f.id)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all ${
-                  filterType === f.id
-                    ? 'bg-white text-[#001D3D] shadow-sm'
-                    : 'text-gray-500 hover:text-gray-800'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Empty State */}
-        {filteredBills.length === 0 && (
-          <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm flex flex-col items-center justify-center my-6">
-            <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mb-3">
-              <ReceiptText size={32} />
+          {/* Empty State */}
+          {filteredBills.length === 0 && (
+            <div className="bg-white rounded-2xl p-10 text-center border border-gray-200/60 flex flex-col items-center justify-center">
+              <ReceiptText size={36} className="text-gray-300 mb-3" />
+              <h3 className="font-bold text-sm text-gray-800">Belum ada Open Bill aktif</h3>
+              <p className="text-xs text-gray-400 max-w-xs mt-1 leading-relaxed">
+                {search 
+                  ? 'Tidak ditemukan tagihan yang sesuai dengan pencarian.' 
+                  : 'Semua pesanan pelanggan sudah lunas atau belum ada tagihan gantung.'}
+              </p>
             </div>
-            <h3 className="font-black text-base text-gray-800">Tidak Ada Open Bill Aktif</h3>
-            <p className="text-xs text-gray-400 max-w-xs mt-1 leading-relaxed">
-              {search 
-                ? 'Tidak ditemukan tagihan yang sesuai dengan kata kunci pencarian.' 
-                : 'Semua pesanan pelanggan sudah lunas atau belum ada tagihan gantung yang disimpan.'}
-            </p>
-          </div>
-        )}
+          )}
 
-        {/* List of Open Bills */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* List of Open Bills */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {filteredBills.map(bill => {
             const itemCount = (bill.items || []).reduce((acc, i) => acc + (i.quantity || 1), 0)
             const isDineIn = (bill.orderType || '').toLowerCase().includes('tempat') || (bill.orderType || '').toLowerCase().includes('dine')
@@ -319,11 +291,52 @@ export default function OpenBills({
             )
           })}
         </div>
+        </div>
       </div>
 
       {/* Modal Cetak Slip Open Bill Sementara */}
       {selectedBillForPrint && (
-        <div className="fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
+        <>
+          {createPortal(
+            <div className="print-only">
+              <div className="mx-auto w-[300px] bg-white p-6 text-center font-mono text-[11px] text-black space-y-3 leading-relaxed">
+                <div className="space-y-0.5 border-b border-dashed border-gray-400 pb-2">
+                  <p className="font-black text-sm">SOTO BENING AMBARAWA</p>
+                  <p className="text-[10px]">Cita Rasa Otentik Gurih &amp; Segar</p>
+                  <p className="text-[10px]">{new Date(selectedBillForPrint.createdAt).toLocaleString('id-ID')}</p>
+                  <p className="font-black text-[10px] pt-1">*** OPEN BILL (BELUM LUNAS) ***</p>
+                </div>
+                <div className="space-y-1 text-left border-b border-dashed border-gray-400 pb-2">
+                  <div className="flex justify-between"><span>No. Bill :</span><span className="font-bold">{selectedBillForPrint.orderNo || '-'}</span></div>
+                  <div className="flex justify-between"><span>Pelanggan :</span><span className="font-bold">{selectedBillForPrint.customerName || 'Pelanggan'}</span></div>
+                  <div className="flex justify-between"><span>No. Antrian :</span><span className="font-bold">#{selectedBillForPrint.queueNo || '-'}</span></div>
+                  <div className="flex justify-between"><span>Tipe :</span><span>{selectedBillForPrint.orderType || 'Makan di tempat'}</span></div>
+                  <div className="flex justify-between"><span>Kasir :</span><span>{selectedBillForPrint.cashierName || 'Kasir'}</span></div>
+                </div>
+                <div className="space-y-1.5 text-left border-b border-dashed border-gray-400 pb-2">
+                  {(selectedBillForPrint.items || []).map((item, idx) => (
+                    <div key={idx} className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>{item.quantity}x {item.menuName || item.name}</span>
+                        <span className="font-bold">Rp{((item.price || 0) * (item.quantity || 1)).toLocaleString('id-ID')}</span>
+                      </div>
+                      {item.notes && <p className="text-[10px] italic pl-2">* {item.notes}</p>}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-between font-black text-sm pt-1">
+                  <span>TOTAL TAGIHAN</span>
+                  <span>Rp{(selectedBillForPrint.totalAmount || 0).toLocaleString('id-ID')}</span>
+                </div>
+                {selectedBillForPrint.notes && (
+                  <p className="text-[10px] italic pt-1">Catatan: {selectedBillForPrint.notes}</p>
+                )}
+                <p className="text-[10px] pt-2">Silakan lakukan pelunasan di kasir saat selesai. Terima kasih!</p>
+              </div>
+            </div>,
+            document.body
+          )}
+          <div className="fixed inset-0 bg-black/60 z-[200] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in no-print">
           <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl border border-gray-100 flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-gray-100 flex items-center justify-between shrink-0 bg-gray-50">
               <div className="flex items-center gap-2">
@@ -420,6 +433,7 @@ export default function OpenBills({
             </div>
           </div>
         </div>
+        </>
       )}
 
       {/* Confirmation Modal to Cancel Open Bill */}

@@ -19,6 +19,7 @@ import OpenBills from './pages/OpenBills'
 import InstallPWA from './components/InstallPWA'
 import UIModal from './components/UIModal'
 import { fetchWithAuth, API, isTokenExpired } from './utils/api'
+import { initNotificationAudio, playNewOrderSound, playLowStockSound, playOutOfStockSound } from './utils/notificationSound'
 import { ShoppingCart, BellRing, X, LogOut, AlertTriangle, ReceiptText } from 'lucide-react'
 import { enqueueOfflineTransaction, getOfflineQueueCount, initOfflineSync, syncOfflineQueue } from './utils/offlineQueue'
 
@@ -206,6 +207,65 @@ function App() {
     return () => clearInterval(onlinePollRef.current)
   }, [isAuthenticated])
 
+  // ─── Unlock Web Audio Context pada interaksi pertama kasir
+  useEffect(() => {
+    return initNotificationAudio()
+  }, [])
+
+  // ─── PWA Back Button Handler: kembali ke halaman sebelumnya & konfirmasi keluar di halaman utama
+  const [showExitModal, setShowExitModal] = useState(false)
+  const viewHistoryRef = useRef(['main'])
+  const currentViewRef = useRef(currentView)
+  const isPoppingRef = useRef(false)
+  const allowExitRef = useRef(false)
+
+  useEffect(() => {
+    const prev = currentViewRef.current
+    currentViewRef.current = currentView
+
+    if (!isAuthenticated) return
+    if (isPoppingRef.current) {
+      isPoppingRef.current = false
+      return
+    }
+    if (prev !== currentView) {
+      viewHistoryRef.current.push(currentView)
+      window.history.pushState({ pwaView: currentView }, '', window.location.href)
+    }
+  }, [currentView, isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    // Pasang guard state awal agar tombol Back pertama di PWA tidak langsung menutup aplikasi
+    window.history.replaceState({ pwaRoot: true, pwaView: 'main' }, '', window.location.href)
+    window.history.pushState({ pwaGuard: true, pwaView: 'main' }, '', window.location.href)
+
+    const handlePopState = () => {
+      if (allowExitRef.current) return
+
+      if (currentViewRef.current !== 'main') {
+        // Kembali ke halaman sebelumnya di dalam aplikasi
+        const stack = viewHistoryRef.current
+        if (stack.length > 1) {
+          stack.pop()
+        }
+        const prevView = stack[stack.length - 1] || 'main'
+        isPoppingRef.current = true
+        setCurrentView(prevView)
+        if (prevView === 'main') {
+          window.history.pushState({ pwaGuard: true, pwaView: 'main' }, '', window.location.href)
+        }
+      } else {
+        // Sudah di halaman utama: tahan keluar & tampilkan pop-up konfirmasi
+        window.history.pushState({ pwaGuard: true, pwaView: 'main' }, '', window.location.href)
+        setShowExitModal(true)
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [isAuthenticated])
+
   // ─── SSE Realtime Alert
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -215,7 +275,30 @@ function App() {
     eventSource.onmessage = (event) => {
       try {
         const alertData = JSON.parse(event.data)
-        if (alertData.type === 'LOW_STOCK' || alertData.type === 'OUT_OF_STOCK' || alertData.type === 'RESTOCK') {
+        if (alertData.type === 'NEW_ONLINE_ORDER') {
+          playNewOrderSound()
+          const id = Date.now()
+          setStockToasts(prev => [{
+            id,
+            type: 'NEW_ONLINE_ORDER',
+            name: `Pesanan Baru #${alertData.orderNo || ''}`,
+            statusLabel: `${alertData.customerName || 'Pelanggan'} · Rp${Number(alertData.totalAmount || 0).toLocaleString('id-ID')}`,
+            statusEmoji: '🛍️',
+            stock: null
+          }, ...prev.slice(0, 3)])
+          setTimeout(() => {
+            setStockToasts(prev => prev.filter(t => t.id !== id))
+          }, 9000)
+          fetchWithAuth('/api/online-orders/pending')
+            .then(r => r.ok ? r.json() : [])
+            .then(d => setPendingOnlineOrders(d.length))
+            .catch(() => {})
+        } else if (alertData.type === 'LOW_STOCK' || alertData.type === 'OUT_OF_STOCK' || alertData.type === 'RESTOCK') {
+          if (alertData.type === 'OUT_OF_STOCK') {
+            playOutOfStockSound()
+          } else if (alertData.type === 'LOW_STOCK') {
+            playLowStockSound()
+          }
           const id = Date.now()
           setStockToasts(prev => [{ ...alertData, id }, ...prev.slice(0, 3)])
           setTimeout(() => {
@@ -986,40 +1069,65 @@ function App() {
         {stockToasts.length > 0 && (
           <div className="fixed top-16 right-3 z-[200] flex flex-col gap-2 w-[300px] max-w-[calc(100vw-24px)]">
             {stockToasts.map(toast => {
+              const isNewOrder = toast.type === 'NEW_ONLINE_ORDER'
               const isRestock = toast.type === 'RESTOCK'
-              const isHabis = !isRestock && toast.stock <= 0
-              const isKritis = !isRestock && toast.stock > 0 && toast.stock <= 2
+              const isHabis = !isNewOrder && !isRestock && toast.stock <= 0
+              const isKritis = !isNewOrder && !isRestock && toast.stock > 0 && toast.stock <= 2
 
-              const bgClass = isRestock
-                ? 'from-emerald-500 to-teal-600'
-                : isHabis
-                  ? 'from-red-600 to-red-700'
-                  : isKritis
-                    ? 'from-orange-500 to-orange-600'
-                    : 'from-amber-500 to-yellow-500'
+              const bgClass = isNewOrder
+                ? 'from-[#001D3D] to-[#003566]'
+                : isRestock
+                  ? 'from-emerald-500 to-teal-600'
+                  : isHabis
+                    ? 'from-red-600 to-red-700'
+                    : isKritis
+                      ? 'from-orange-500 to-orange-600'
+                      : 'from-amber-500 to-yellow-500'
 
-              const label = isRestock
-                ? 'RESTOCK PRODUK'
-                : isHabis
-                  ? (toast.stock < 0 ? 'STOK MINUS' : 'STOK HABIS')
-                  : isKritis
-                    ? 'STOK KRITIS'
-                    : 'STOK RENDAH'
+              const label = isNewOrder
+                ? 'PESANAN ONLINE BARU'
+                : isRestock
+                  ? 'RESTOCK PRODUK'
+                  : isHabis
+                    ? (toast.stock < 0 ? 'STOK MINUS' : 'STOK HABIS')
+                    : isKritis
+                      ? 'STOK KRITIS'
+                      : 'STOK RENDAH'
 
               return (
-                <div key={toast.id} className={`bg-gradient-to-br ${bgClass} text-white rounded-xl p-3.5 shadow-2xl relative overflow-hidden`}>
-                  <button onClick={() => setStockToasts(prev => prev.filter(t => t.id !== toast.id))} className="absolute top-2 right-2 p-0.5 opacity-70 hover:opacity-100" aria-label="Tutup">
+                <div
+                  key={toast.id}
+                  onClick={() => {
+                    if (isNewOrder) {
+                      setCurrentView('online-orders')
+                      setStockToasts(prev => prev.filter(t => t.id !== toast.id))
+                    }
+                  }}
+                  className={`bg-gradient-to-br ${bgClass} text-white rounded-xl p-3.5 shadow-2xl relative overflow-hidden ${isNewOrder ? 'cursor-pointer hover:brightness-110 transition-all' : ''}`}
+                >
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setStockToasts(prev => prev.filter(t => t.id !== toast.id))
+                    }}
+                    className="absolute top-2 right-2 p-0.5 opacity-70 hover:opacity-100"
+                    aria-label="Tutup"
+                  >
                     <X size={13} />
                   </button>
                   <div className="flex items-start gap-2.5 pr-4">
-                    <div className="bg-white/20 p-1.5 rounded-lg shrink-0 mt-0.5"><BellRing size={16} /></div>
+                    <div className="bg-white/20 p-1.5 rounded-lg shrink-0 mt-0.5">
+                      {isNewOrder ? <ShoppingCart size={16} /> : <BellRing size={16} />}
+                    </div>
                     <div className="min-w-0">
-                      <p className="text-[9px] font-black uppercase tracking-widest opacity-75 mb-0.5">{label}</p>
+                      <p className="text-[9px] font-black uppercase tracking-widest opacity-80 mb-0.5">{label}</p>
                       <p className="font-black text-[13px] leading-tight truncate">{toast.name}</p>
-                      <p className="text-[11px] mt-0.5 opacity-90">
-                        {isRestock
-                          ? `Ditambah: +${toast.addedAmount} (Total: ${toast.stock})`
-                          : <>Sisa: <span className="font-black text-base leading-none">{toast.stock}</span></>}
+                      <p className="text-[11px] mt-0.5 opacity-90 truncate">
+                        {isNewOrder
+                          ? (toast.statusLabel || 'Ketuk untuk melihat pesanan')
+                          : isRestock
+                            ? `Ditambah: +${toast.addedAmount} (Total: ${toast.stock})`
+                            : <>Sisa: <span className="font-black text-base leading-none">{toast.stock}</span></>}
                       </p>
                     </div>
                   </div>
@@ -1099,6 +1207,25 @@ function App() {
         )}
 
 
+
+        {/* PWA Exit Confirmation Modal */}
+        {showExitModal && (
+          <UIModal
+            isOpen={showExitModal}
+            type="confirm"
+            title="Keluar dari Aplikasi?"
+            message="Apakah Anda yakin ingin keluar dari aplikasi Kasir Soto Bening Ambarawa?"
+            confirmText="Ya, Keluar"
+            cancelText="Tidak"
+            onConfirm={() => {
+              allowExitRef.current = true
+              setShowExitModal(false)
+              window.history.go(-2)
+            }}
+            onCancel={() => setShowExitModal(false)}
+            onClose={() => setShowExitModal(false)}
+          />
+        )}
 
         <InstallPWA />
       </div>
