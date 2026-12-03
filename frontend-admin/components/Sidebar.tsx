@@ -91,14 +91,6 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPage, setCurrentPage, isOpen, 
               </div>
             )}
           </nav>
-
-          {/* Footer */}
-          <div className="p-6">
-            <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100/60">
-              <p className="text-xs font-semibold text-emerald-800/80 mb-1">POS Admin Dashboard</p>
-              <p className="text-[10px] text-emerald-600/70 font-medium">Version 2.0 • Pro Edition</p>
-            </div>
-          </div>
         </div>
       </aside>
       

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, LayoutGrid, List, X, Pencil, ChevronDown, ArrowUpDown, Tag, Package, Plus } from 'lucide-react'
+import { Search, LayoutGrid, List, X, Pencil, ChevronDown, ArrowUpDown, Tag, Package, Plus, RefreshCw } from 'lucide-react'
 import { fetchWithAuth } from '../utils/api'
 
 const SORT_OPTIONS = [
@@ -26,7 +26,7 @@ export const getMenuVariants = (menu) => {
   return Array.isArray(v) ? v : [];
 };
 
-export default function KatalogList({ menus, categories, loading, onAddProductClick, onEditProductClick, onAddToCart }) {
+export default function KatalogList({ menus, categories, loading, onAddProductClick, onEditProductClick, onAddToCart, onRefresh }) {
   const [viewMode, setViewMode]                 = useState('grid')
   const [isSearchOpen, setIsSearchOpen]         = useState(false)
   const [searchQuery, setSearchQuery]           = useState('')
@@ -36,6 +36,60 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
   const [localCategories, setLocalCategories]   = useState(categories)
   const [selectedVariantMenu, setSelectedVariantMenu] = useState(null)
   const [variantOrderType, setVariantOrderType] = useState('takeaway')
+
+  // Pull-to-refresh state
+  const [pullDistance, setPullDistance]         = useState(0)
+  const [isRefreshing, setIsRefreshing]         = useState(false)
+  const scrollRef                               = useRef(null)
+  const touchStartY                             = useRef(null)
+  const PULL_THRESHOLD                          = 60
+
+  const handleTouchStart = (e) => {
+    if (isRefreshing || !onRefresh) return
+    const scrollTop = scrollRef.current ? scrollRef.current.scrollTop : 0
+    if (scrollTop <= 0) {
+      touchStartY.current = e.touches[0].clientY
+    } else {
+      touchStartY.current = null
+    }
+  }
+
+  const handleTouchMove = (e) => {
+    if (touchStartY.current === null || isRefreshing || !onRefresh) return
+    const scrollTop = scrollRef.current ? scrollRef.current.scrollTop : 0
+    if (scrollTop > 0) {
+      touchStartY.current = null
+      setPullDistance(0)
+      return
+    }
+    const delta = e.touches[0].clientY - touchStartY.current
+    if (delta > 0) {
+      // Smooth resistance curve up to 90px
+      const damped = Math.min(90, delta * 0.45)
+      setPullDistance(damped)
+    } else {
+      setPullDistance(0)
+    }
+  }
+
+  const handleTouchEnd = async () => {
+    if (touchStartY.current === null || isRefreshing || !onRefresh) return
+    touchStartY.current = null
+    if (pullDistance >= PULL_THRESHOLD) {
+      setIsRefreshing(true)
+      setPullDistance(52)
+      try {
+        await onRefresh()
+      } finally {
+        setTimeout(() => {
+          setIsRefreshing(false)
+          setPullDistance(0)
+        }, 300)
+      }
+    } else {
+      setPullDistance(0)
+    }
+  }
 
   const dragItem = useRef(null)
   const dragOverItem = useRef(null)
@@ -197,7 +251,36 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 bg-transparent">
+      <div
+        ref={scrollRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        style={{ overscrollBehaviorY: 'contain' }}
+        className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 bg-transparent"
+      >
+        {/* Pull-to-Refresh Indicator */}
+        {(pullDistance > 0 || isRefreshing) && (
+          <div
+            style={{ height: `${pullDistance}px` }}
+            className="flex items-center justify-center overflow-hidden transition-[height] duration-150 ease-out"
+          >
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gray-50 border border-gray-200/80 shadow-sm text-[#001D3D]">
+              <RefreshCw
+                size={14}
+                className={isRefreshing ? 'animate-spin' : 'transition-transform duration-150'}
+                style={!isRefreshing ? { transform: `rotate(${Math.min(180, (pullDistance / PULL_THRESHOLD) * 180)}deg)` } : undefined}
+              />
+              <span className="text-[11px] font-bold">
+                {isRefreshing
+                  ? 'Menyegarkan data...'
+                  : pullDistance >= PULL_THRESHOLD
+                    ? 'Lepas untuk refresh'
+                    : 'Tarik ke bawah untuk refresh'}
+              </span>
+            </div>
+          </div>
+        )}
         {/* Filters & Sorting Info */}
         <div className="flex items-center justify-between mb-4 sm:mb-6">
            <div className="relative flex items-center gap-2">
@@ -341,8 +424,18 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
                       <p className="font-bold text-sm text-gray-900 group-hover:text-[#001D3D] transition-colors">
                         {v.name}
                       </p>
-                      <p className="text-xs text-gray-400 font-medium mt-0.5">
-                        {v.stock !== null && v.stock !== undefined && v.stock !== '' ? `${v.stock} Stok` : 'Tersedia'}
+                      <p className={`text-xs font-medium mt-0.5 ${
+                        (v.stock !== null && v.stock !== undefined && v.stock !== '')
+                          ? (Number(v.stock) <= 0 ? 'text-rose-500 font-bold' : Number(v.stock) <= 5 ? 'text-amber-600 font-bold' : 'text-gray-500')
+                          : (selectedVariantMenu.trackStock
+                              ? (selectedVariantMenu.stock <= 0 ? 'text-rose-500 font-bold' : selectedVariantMenu.stock <= 5 ? 'text-amber-600 font-bold' : 'text-gray-500')
+                              : 'text-gray-400')
+                      }`}>
+                        {v.stock !== null && v.stock !== undefined && v.stock !== ''
+                          ? (Number(v.stock) <= 0 ? `Habis (${v.stock})` : `Sisa ${v.stock} Stok`)
+                          : (selectedVariantMenu.trackStock
+                              ? (selectedVariantMenu.stock <= 0 ? `Habis (${selectedVariantMenu.stock})` : `Sisa ${selectedVariantMenu.stock} Stok`)
+                              : 'Tersedia')}
                       </p>
                     </div>
                     <div className="text-right">
@@ -362,10 +455,25 @@ export default function KatalogList({ menus, categories, loading, onAddProductCl
   )
 }
 
+function getVariantStockInfo(menu, vars) {
+  const varStocks = (vars || [])
+    .map(v => v?.stock)
+    .filter(s => s !== null && s !== undefined && s !== '' && !isNaN(Number(s)))
+    .map(Number)
+  if (varStocks.length > 0) {
+    return { show: true, value: varStocks.reduce((a, b) => a + b, 0) }
+  }
+  if (menu.trackStock) {
+    return { show: true, value: Number(menu.stock || 0) }
+  }
+  return { show: false, value: 0 }
+}
+
 function GridItem({ menu, variants, hasVars, onClick, onEdit }) {
-  const isOutOfStock = menu.trackStock && menu.stock <= 0
   const vars = variants || getMenuVariants(menu)
   const activeVars = hasVars !== undefined ? hasVars : vars.length > 0
+  const varStockInfo = activeVars ? getVariantStockInfo(menu, vars) : { show: Boolean(menu.trackStock), value: Number(menu.stock || 0) }
+  const isOutOfStock = varStockInfo.show && varStockInfo.value <= 0
   const displayPrice = menu.priceDineIn || menu.price || 0
   
   return (
@@ -388,20 +496,19 @@ function GridItem({ menu, variants, hasVars, onClick, onEdit }) {
           )}
           
           {/* Badge Stok / Variant */}
-          {activeVars ? (
+          {activeVars && (
             <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-blue-600/90 text-white backdrop-blur-md shadow-sm">
               Variant
             </div>
-          ) : (
-            menu.trackStock && (
-              <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-sm ${
-                menu.stock <= 0 ? 'bg-rose-500/90 text-white' : 
-                menu.stock <= 5 ? 'bg-amber-400/90 text-gray-900' :
-                'bg-emerald-500/90 text-white'
-              }`}>
-                {menu.stock <= 0 ? 'Habis' : `${menu.stock}`}
-              </div>
-            )
+          )}
+          {varStockInfo.show && (
+            <div className={`absolute top-2 ${activeVars ? 'right-2' : 'left-2'} px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest backdrop-blur-md shadow-sm ${
+              varStockInfo.value <= 0 ? 'bg-rose-500/90 text-white' : 
+              varStockInfo.value <= 5 ? 'bg-amber-400/90 text-gray-900' :
+              'bg-emerald-500/90 text-white'
+            }`}>
+              {varStockInfo.value <= 0 ? 'Habis' : `${varStockInfo.value}`}
+            </div>
           )}
 
           <div className="absolute inset-0 bg-black/0 group-active:bg-black/5 transition-colors" />
@@ -428,9 +535,10 @@ function GridItem({ menu, variants, hasVars, onClick, onEdit }) {
 }
 
 function ListItem({ menu, variants, hasVars, onClick, onEdit }) {
-  const isOutOfStock = menu.trackStock && menu.stock <= 0
   const vars = variants || getMenuVariants(menu)
   const activeVars = hasVars !== undefined ? hasVars : vars.length > 0
+  const varStockInfo = activeVars ? getVariantStockInfo(menu, vars) : { show: Boolean(menu.trackStock), value: Number(menu.stock || 0) }
+  const isOutOfStock = varStockInfo.show && varStockInfo.value <= 0
   const displayPrice = menu.priceDineIn || menu.price || 0
 
   return (
@@ -449,14 +557,16 @@ function ListItem({ menu, variants, hasVars, onClick, onEdit }) {
       <div className="flex-1 min-w-0">
         <p className="font-black text-sm text-gray-900 leading-none mb-1.5 truncate">{menu.name}</p>
         <div className="flex items-center gap-2">
-          {activeVars ? (
-            <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full">Stock Variant</span>
-          ) : (
-            menu.trackStock && (
-              <span className={`text-[10px] font-medium ${menu.stock <= 0 ? 'text-rose-500 font-black' : 'text-gray-400'}`}>
-                {menu.stock} Stok
-              </span>
-            )
+          {activeVars && (
+            <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full">Variant</span>
+          )}
+          {varStockInfo.show && (
+            <span className={`text-[10px] font-bold ${
+              varStockInfo.value <= 0 ? 'text-rose-500 font-black' :
+              varStockInfo.value <= 5 ? 'text-amber-600' : 'text-gray-500'
+            }`}>
+              {varStockInfo.value <= 0 ? `Habis (${varStockInfo.value})` : `Sisa ${varStockInfo.value} Stok`}
+            </span>
           )}
         </div>
         <div className="mt-1">

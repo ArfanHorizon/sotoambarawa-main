@@ -630,13 +630,13 @@ const DashboardPage: React.FC = () => {
             title="Laba Bersih"
             icon={<TrendingUp size={18} />}
             tooltip="Laba Kotor dikurangi Pengeluaran Operasional"
-            className="ring-1 ring-emerald-100"
+            className="ring-1 ring-green-200"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className={`text-3xl font-black tracking-tight tabular-nums ${netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              <p className={`text-3xl font-black tracking-tight tabular-nums ${netProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 Rp {netProfit.toLocaleString('id-ID')}
               </p>
-              <div className={`p-1.5 rounded-full shrink-0 ${netProfit >= 0 ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+              <div className={`p-1.5 rounded-full shrink-0 ${netProfit >= 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
                 {netProfit >= 0 ? <ArrowUpRight size={18} /> : <ArrowDownRight size={18} />}
               </div>
             </div>

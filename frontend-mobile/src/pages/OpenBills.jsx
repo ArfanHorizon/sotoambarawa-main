@@ -16,7 +16,9 @@ import {
   Share2, 
   X, 
   ShoppingBag,
-  RefreshCw
+  RefreshCw,
+  CloudOff,
+  AlertTriangle
 } from 'lucide-react'
 import UIModal from '../components/UIModal'
 
@@ -29,7 +31,10 @@ export default function OpenBills({
   onSaveCurrentCartAsOpenBill,
   cartItems = [],
   cartTotal = 0,
-  onRefresh
+  onRefresh,
+  isOnline = true,
+  conflictCount = 0,
+  onSyncOffline
 }) {
   const [search, setSearch] = useState('')
   const [selectedBillForPrint, setSelectedBillForPrint] = useState(null)
@@ -110,6 +115,49 @@ export default function OpenBills({
       {/* Main Scrollable Area */}
       <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5 pb-24">
         <div className="max-w-4xl mx-auto w-full space-y-3.5">
+          {/* Offline / Local Sync Status Banner */}
+          {(!isOnline || openBills.some(b => b.isOfflineCreated || b.isOfflineModified) || conflictCount > 0) && (
+            <div className={`rounded-xl p-3 border flex items-center justify-between gap-3 ${
+              conflictCount > 0
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {conflictCount > 0 ? (
+                  <AlertTriangle size={18} className="text-rose-600 shrink-0" />
+                ) : (
+                  <CloudOff size={18} className="text-amber-600 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-black leading-tight">
+                    {conflictCount > 0
+                      ? `${conflictCount} Konflik Sinkronisasi Open Bill`
+                      : !isOnline
+                        ? 'Mode Offline Aktif (IndexedDB)'
+                        : 'Ada Open Bill Offline Menunggu Sinkronisasi'}
+                  </p>
+                  <p className="text-[11px] opacity-80 truncate">
+                    {conflictCount > 0
+                      ? 'Ketuk tombol Konflik pada header atas untuk memilih resolusi data.'
+                      : !isOnline
+                        ? 'Pembuatan, edit, dan pelunasan Open Bill tetap berjalan & akan di-sync otomatis.'
+                        : 'Ketuk Sinkronkan untuk mengirim Open Bill lokal ke server sekarang.'}
+                  </p>
+                </div>
+              </div>
+              {isOnline && onSyncOffline && conflictCount === 0 && (
+                <button
+                  type="button"
+                  onClick={onSyncOffline}
+                  className="bg-amber-600 hover:bg-amber-700 active:scale-95 text-white px-3 py-1.5 rounded-lg text-[11px] font-black shrink-0 flex items-center gap-1"
+                >
+                  <RefreshCw size={12} />
+                  Sync
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Active Cart Bar (Clean white card, tanpa gradien gelap / tombol kuning mencolok) */}
           {cartItems.length > 0 && onSaveCurrentCartAsOpenBill && (
             <div className="bg-white border border-gray-200/80 border-l-4 border-l-[#001D3D] rounded-xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -173,7 +221,13 @@ export default function OpenBills({
             return (
               <div 
                 key={bill.id_transaction}
-                className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+                className={`bg-white rounded-3xl p-5 border shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${
+                  bill.hasConflict
+                    ? 'border-rose-300 ring-1 ring-rose-200'
+                    : (bill.isOfflineCreated || bill.isOfflineModified)
+                      ? 'border-amber-300'
+                      : 'border-gray-200/80'
+                }`}
               >
                 <div>
                   {/* Card Header */}
@@ -206,9 +260,22 @@ export default function OpenBills({
                       </div>
                     </div>
 
-                    <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0">
-                      BELUM LUNAS
-                    </span>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
+                        BELUM LUNAS
+                      </span>
+                      {bill.hasConflict ? (
+                        <span className="inline-flex items-center gap-1 bg-rose-100 border border-rose-200 text-rose-800 text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                          <AlertTriangle size={10} />
+                          KONFLIK SYNC
+                        </span>
+                      ) : (bill.isOfflineCreated || bill.isOfflineModified) && (
+                        <span className="inline-flex items-center gap-1 bg-orange-100 border border-orange-200 text-orange-800 text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                          <CloudOff size={10} />
+                          {bill.isOfflineCreated ? 'OFFLINE BARU' : 'UBAH OFFLINE'}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Items Preview */}

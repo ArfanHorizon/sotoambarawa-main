@@ -222,6 +222,7 @@ const App: React.FC = () => {
           pageTitle={pageConfig[currentPage]?.title || 'Dashboard Analytics'}
           toggleSidebar={() => setSidebarOpen(!isSidebarOpen)} 
           onLogout={handleLogout}
+          onNavigate={setCurrentPage}
           username={currentUser?.username || ''}
           role={currentUser?.role || ''}
         />

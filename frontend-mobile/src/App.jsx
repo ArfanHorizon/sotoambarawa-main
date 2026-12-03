@@ -19,9 +19,24 @@ import OpenBills from './pages/OpenBills'
 import InstallPWA from './components/InstallPWA'
 import UIModal from './components/UIModal'
 import { fetchWithAuth, API, isTokenExpired } from './utils/api'
+import { saveSyncMeta } from './utils/offlineDb'
 import { initNotificationAudio, playNewOrderSound, playLowStockSound, playOutOfStockSound } from './utils/notificationSound'
 import { ShoppingCart, BellRing, X, LogOut, AlertTriangle, ReceiptText } from 'lucide-react'
-import { enqueueOfflineTransaction, getOfflineQueueCount, initOfflineSync, syncOfflineQueue } from './utils/offlineQueue'
+import {
+  enqueueOfflineTransaction,
+  enqueueOfflineOpenBillCreate,
+  enqueueOfflineOpenBillUpdate,
+  enqueueOfflineOpenBillCancel,
+  mergeServerAndOfflineOpenBills,
+  getCachedOpenBills,
+  getOfflineQueueCount,
+  getOfflineConflictCount,
+  resolveOfflineConflict,
+  isLocalBillId,
+  hydrateOfflineStore,
+  initOfflineSync,
+  syncOfflineQueue
+} from './utils/offlineQueue'
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
@@ -80,6 +95,8 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [uiModal, setUiModal] = useState(null)
   const [offlineCount, setOfflineCount] = useState(getOfflineQueueCount())
+  const [conflictCount, setConflictCount] = useState(getOfflineConflictCount())
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
 
 
 
@@ -177,11 +194,13 @@ function App() {
   const handleLogin = (user) => {
     setCurrentUser(user)
     setIsAuthenticated(true)
+    saveSyncMeta(API, localStorage.getItem('token') || '').catch(() => {})
   }
 
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+    saveSyncMeta(API, '').catch(() => {})
     setIsAuthenticated(false)
     setCurrentUser(null)
   }
@@ -319,32 +338,46 @@ function App() {
     return () => eventSource.close()
   }, [isAuthenticated])
 
-  // ─── Offline Queue Auto-Sync Listener
+  // ─── Offline Queue Auto-Sync Listener (IndexedDB + Background Sync + Conflict Resolution)
   useEffect(() => {
+    const handleOnlineStatus = () => setIsOnline(navigator.onLine)
     const handleQueueChange = (e) => {
       setOfflineCount(e.detail?.count ?? getOfflineQueueCount())
+      setConflictCount(e.detail?.conflictCount ?? getOfflineConflictCount())
     }
     const handleSyncComplete = (e) => {
-      const { syncedCount } = e.detail || {}
-      if (syncedCount > 0) {
+      const { syncedCount, newConflicts } = e.detail || {}
+      if (newConflicts > 0) {
+        setUiModal({
+          type: 'warning',
+          title: 'Konflik Sinkronisasi Terdeteksi',
+          message: `${syncedCount > 0 ? `${syncedCount} operasi berhasil disinkronkan, namun ` : ''}${newConflicts} data mengalami konflik dengan server (misalnya Open Bill diubah atau dilunasi di perangkat lain). Buka tombol "Konflik" pada header untuk memilih resolusi.`,
+          onConfirm: () => setUiModal(null)
+        })
+        fetchOpenBills()
+      } else if (syncedCount > 0) {
         setUiModal({
           type: 'success',
           title: 'Sinkronisasi Otomatis Sukses',
-          message: `${syncedCount} transaksi offline berhasil disinkronkan ke server.`,
+          message: `${syncedCount} operasi offline (transaksi/Open Bill) berhasil disinkronkan dari IndexedDB ke server.`,
           onConfirm: () => setUiModal(null)
         })
         fetchOpenBills()
       }
     }
 
+    window.addEventListener('online', handleOnlineStatus)
+    window.addEventListener('offline', handleOnlineStatus)
     window.addEventListener('offline-queue-changed', handleQueueChange)
     window.addEventListener('offline-sync-completed', handleSyncComplete)
 
     const cleanupSync = initOfflineSync(fetchWithAuth, (result) => {
-      console.log('[APP] Background sync completed:', result)
+      console.log('[APP] Background/Auto sync completed:', result)
     })
 
     return () => {
+      window.removeEventListener('online', handleOnlineStatus)
+      window.removeEventListener('offline', handleOnlineStatus)
       window.removeEventListener('offline-queue-changed', handleQueueChange)
       window.removeEventListener('offline-sync-completed', handleSyncComplete)
       cleanupSync()
@@ -498,21 +531,23 @@ function App() {
     setCurrentView('add-product')
   }
 
-  // ─── Open Bill Handlers ───
+  // ─── Open Bill Handlers (Offline-First via IndexedDB + Conflict Detection) ───
   const fetchOpenBills = async () => {
+    await hydrateOfflineStore()
+    if (!navigator.onLine) {
+      setOpenBills(getCachedOpenBills())
+      return
+    }
     try {
       const res = await fetchWithAuth('/api/open-bills')
       if (res.ok) {
         const data = await res.json()
-        setOpenBills(data)
-        localStorage.setItem('sba_open_bills', JSON.stringify(data))
+        const merged = await mergeServerAndOfflineOpenBills(Array.isArray(data) ? data : [])
+        setOpenBills(merged)
       }
     } catch (err) {
-      console.error('Failed to fetch open bills:', err)
-      const cached = localStorage.getItem('sba_open_bills')
-      if (cached) {
-        try { setOpenBills(JSON.parse(cached)) } catch (_) {}
-      }
+      console.warn('Failed to fetch open bills, using IndexedDB cache:', err)
+      setOpenBills(getCachedOpenBills())
     }
   }
 
@@ -525,12 +560,13 @@ function App() {
   }, [isAuthenticated])
 
   const handleSaveOpenBill = async (billData) => {
+    const activeOrderType = billData.orderType || orderType || 'Makan di tempat'
     const payload = {
-      orderType: billData.orderType || orderType || 'Makan di tempat',
+      orderType: activeOrderType,
       totalAmount: billData.totalAmount || cartTotal,
       items: (billData.items || cartItems).map(item => ({
         name: item.menuName || item.name,
-        price: item.isManual ? item.price : getActivePrice(item, orderType),
+        price: item.isManual ? item.price : getActivePrice(item, activeOrderType),
         quantity: item.quantity,
         notes: item.notes || null,
         id_menu: item.id_menu || undefined
@@ -540,19 +576,61 @@ function App() {
       customerName: billData.customerName || selectedCustomer?.name || 'Pelanggan Umum'
     }
 
-    try {
-      let res
+    const saveOpenBillOffline = async (reason = '') => {
+      console.warn('[OPEN-BILL] Saving Open Bill locally to IndexedDB:', reason)
       if (editingBillId) {
-        res = await fetchWithAuth(`/api/open-bills/${editingBillId}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload)
-        })
+        await enqueueOfflineOpenBillUpdate(editingBillId, payload)
       } else {
-        res = await fetchWithAuth('/api/open-bills', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        })
+        await enqueueOfflineOpenBillCreate(payload)
       }
+      setOpenBills(getCachedOpenBills())
+      setCartItems([])
+      setOrderType('Makan di tempat')
+      setOrderNotes('')
+      setSelectedCustomer(null)
+      setEditingBillId(null)
+      setCurrentView('open-bills')
+      setUiModal({
+        type: 'info',
+        title: editingBillId ? 'Perubahan Open Bill Disimpan Offline' : 'Open Bill Baru Disimpan Offline',
+        message: 'Tagihan disimpan ke IndexedDB dan akan disinkronkan otomatis melalui Background Sync saat koneksi internet kembali pulih.',
+        onConfirm: () => setUiModal(null)
+      })
+    }
+
+    // Offline device or editing a bill that only exists locally so far
+    if (!navigator.onLine || (editingBillId && isLocalBillId(editingBillId))) {
+      await saveOpenBillOffline(!navigator.onLine ? 'Perangkat sedang offline' : 'Open Bill masih berstatus lokal')
+      if (navigator.onLine) {
+        syncOfflineQueue(fetchWithAuth).then(() => fetchOpenBills()).catch(() => {})
+      }
+      return
+    }
+
+    try {
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 8000)
+      let res
+      try {
+        if (editingBillId) {
+          res = await fetchWithAuth(`/api/open-bills/${editingBillId}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          })
+        } else {
+          res = await fetchWithAuth('/api/open-bills', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          })
+        }
+      } catch (netErr) {
+        clearTimeout(timeout)
+        await saveOpenBillOffline(netErr.name === 'AbortError' ? 'Timeout server' : netErr.message)
+        return
+      }
+      clearTimeout(timeout)
 
       if (res.ok) {
         setCartItems([])
@@ -562,6 +640,8 @@ function App() {
         setEditingBillId(null)
         await fetchOpenBills()
         setCurrentView('open-bills')
+      } else if (res.status >= 500) {
+        await saveOpenBillOffline(`Server error (${res.status})`)
       } else {
         const err = await res.json().catch(() => ({}))
         const isAuthErr = res.status === 401 || res.status === 403 || String(err.error || '').toLowerCase().includes('token')
@@ -575,13 +655,8 @@ function App() {
         }
       }
     } catch (e) {
-      console.error('Failed to save open bill:', e)
-      setUiModal({
-        type: 'error',
-        title: 'Kesalahan Jaringan',
-        message: 'Tidak dapat terhubung ke server saat menyimpan open bill.',
-        onConfirm: () => setUiModal(null)
-      })
+      console.error('Failed to save open bill, falling back to IndexedDB:', e)
+      await saveOpenBillOffline(e.message || 'Kesalahan jaringan')
     }
   }
 
@@ -617,11 +692,23 @@ function App() {
   }
 
   const handleCancelOpenBill = async (id) => {
+    const cancelOffline = async () => {
+      await enqueueOfflineOpenBillCancel(id)
+      setOpenBills(getCachedOpenBills())
+    }
+
+    if (!navigator.onLine || isLocalBillId(id)) {
+      await cancelOffline()
+      return
+    }
+
     try {
       const res = await fetchWithAuth(`/api/open-bills/${id}`, { method: 'DELETE' })
       if (res.ok) {
         setOpenBills(prev => prev.filter(b => b.id_transaction !== id))
         fetchOpenBills()
+      } else if (res.status >= 500) {
+        await cancelOffline()
       } else {
         const err = await res.json().catch(() => ({}))
         const isAuthErr = res.status === 401 || res.status === 403 || String(err.error || '').toLowerCase().includes('token')
@@ -635,13 +722,8 @@ function App() {
         }
       }
     } catch (e) {
-      console.error('Failed to cancel open bill:', e)
-      setUiModal({
-        type: 'error',
-        title: 'Kesalahan Jaringan',
-        message: 'Tidak dapat terhubung ke server.',
-        onConfirm: () => setUiModal(null)
-      })
+      console.warn('Failed to cancel open bill online, queuing offline cancel:', e)
+      await cancelOffline()
     }
   }
 
@@ -670,20 +752,26 @@ function App() {
       cashierName: currentUser?.username || 'Kasir'
     }
 
-    const processAsOffline = (reason = '') => {
-      console.warn('[PAY] Saving transaction to offline queue:', reason)
-      const offlineTx = enqueueOfflineTransaction({
+    const processAsOffline = async (reason = '') => {
+      console.warn('[PAY] Saving transaction to IndexedDB offline queue:', reason)
+      const offlineTx = await enqueueOfflineTransaction({
         payload,
         data,
         isOpenBillPayment: Boolean(activeOpenBill),
         billId: activeOpenBill?.id_transaction,
+        billSnapshot: activeOpenBill,
         items: cartItems
       })
+      if (activeOpenBill) {
+        setOpenBills(getCachedOpenBills())
+      }
       setLastTransaction({ 
         ...data, 
         id_transaction: offlineTx.tempId, 
         queueNo: offlineTx.queueNo, 
         notes: payload.notes, 
+        customerName: activeOpenBill?.customerName || payload.customerName,
+        cashierName: payload.cashierName,
         items: cartItems,
         orderNo: offlineTx.orderNo,
         isOffline: true
@@ -697,9 +785,12 @@ function App() {
       setCurrentView('success')
     }
 
-    // If device is offline, immediately queue locally
-    if (!navigator.onLine) {
-      processAsOffline('Perangkat kasir sedang offline')
+    // If device is offline OR paying an offline-created Open Bill that hasn't synced yet
+    if (!navigator.onLine || (activeOpenBill && isLocalBillId(activeOpenBill.id_transaction))) {
+      await processAsOffline(!navigator.onLine ? 'Perangkat kasir sedang offline' : 'Open Bill masih berstatus lokal')
+      if (navigator.onLine) {
+        syncOfflineQueue(fetchWithAuth).then(() => fetchOpenBills()).catch(() => {})
+      }
       return
     }
 
@@ -725,7 +816,7 @@ function App() {
         }
       } catch (netErr) {
         clearTimeout(timeout)
-        processAsOffline(netErr.name === 'AbortError' ? 'Koneksi timeout' : netErr.message)
+        await processAsOffline(netErr.name === 'AbortError' ? 'Koneksi timeout' : netErr.message)
         return
       }
       clearTimeout(timeout)
@@ -740,6 +831,8 @@ function App() {
           id_transaction: saved.id_transaction, 
           queueNo: saved.queueNo, 
           notes: saved.notes, 
+          customerName: saved.customerName || activeOpenBill?.customerName || payload.customerName,
+          cashierName: saved.cashierName || payload.cashierName,
           items: cartItems,
           orderNo: saved.orderNo
         })
@@ -753,7 +846,7 @@ function App() {
         setCurrentView('success')
       } else {
         if (res.status >= 500) {
-          processAsOffline(`Server internal error (${res.status})`)
+          await processAsOffline(`Server internal error (${res.status})`)
           return
         }
 
@@ -768,7 +861,7 @@ function App() {
       }
     } catch (err) {
       console.error('[PAY] Transaction error:', err)
-      processAsOffline(err.message || 'Kesalahan Jaringan')
+      await processAsOffline(err.message || 'Kesalahan Jaringan')
     }
   }
 
@@ -840,6 +933,13 @@ function App() {
             cartItems={cartItems}
             cartTotal={cartTotal}
             onRefresh={fetchOpenBills}
+            isOnline={isOnline}
+            conflictCount={conflictCount}
+            onSyncOffline={async () => {
+              const res = await syncOfflineQueue(fetchWithAuth)
+              await fetchOpenBills()
+              return res
+            }}
           />
         )
       case 'add-product':
@@ -973,6 +1073,16 @@ function App() {
                   menus={menus}
                   categories={categories}
                   loading={loading}
+                  onRefresh={async () => {
+                    await Promise.all([
+                      fetchData(),
+                      fetchOpenBills(),
+                      fetchWithAuth('/api/online-orders/pending')
+                        .then(r => r.ok ? r.json() : [])
+                        .then(d => setPendingOnlineOrders(Array.isArray(d) ? d.length : 0))
+                        .catch(() => {})
+                    ])
+                  }}
                   onAddProductClick={handleAddProduct}
                   onEditProductClick={handleEditProduct}
                   onAddToCart={handleAddToCart}
@@ -1021,16 +1131,42 @@ function App() {
             openBillCount={openBills.length}
             onOpenBillClick={() => setCurrentView('open-bills')}
             offlineCount={offlineCount}
+            conflictCount={conflictCount}
+            isOnline={isOnline}
             onSyncOffline={async () => {
               const res = await syncOfflineQueue(fetchWithAuth)
-              if (res.syncedCount > 0) {
+              if (res.newConflicts > 0) {
+                setUiModal({
+                  type: 'warning',
+                  title: 'Konflik Sinkronisasi Terdeteksi',
+                  message: `${res.newConflicts} operasi memerlukan resolusi konflik. Silakan pilih versi yang diinginkan pada tab Konflik.`,
+                  onConfirm: () => setUiModal(null)
+                })
+                await fetchOpenBills()
+              } else if (res.syncedCount > 0) {
                 setUiModal({
                   type: 'success',
                   title: 'Sinkronisasi Berhasil',
-                  message: `${res.syncedCount} transaksi offline berhasil dikirim ke database server.`,
+                  message: `${res.syncedCount} operasi offline berhasil dikirim ke database server.`,
                   onConfirm: () => setUiModal(null)
                 })
-                fetchOpenBills()
+                await fetchOpenBills()
+              }
+              return res
+            }}
+            onResolveConflict={async (conflictId, strategy) => {
+              const res = await resolveOfflineConflict(conflictId, strategy, fetchWithAuth)
+              if (res.ok) {
+                await fetchOpenBills()
+                await syncOfflineQueue(fetchWithAuth)
+                await fetchOpenBills()
+              } else {
+                setUiModal({
+                  type: 'error',
+                  title: 'Gagal Menyelesaikan Konflik',
+                  message: res.error || 'Terjadi kesalahan saat memproses resolusi konflik.',
+                  onConfirm: () => setUiModal(null)
+                })
               }
               return res
             }}

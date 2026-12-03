@@ -569,11 +569,102 @@ app.delete('/api/menus/:id_menu', authenticateToken, isAdmin, async (req: any, r
   }
 });
 
+// ─── OFFLINE SYNC IDEMPOTENCY & CONFLICT HELPERS ──────────────────────────────
+const offlineIdempotencyCache = new Map<string, { id_transaction: number; expiresAt: number }>();
+
+function getIdempotentRecord(clientOfflineId?: string): number | null {
+  if (!clientOfflineId || typeof clientOfflineId !== 'string') return null;
+  const now = Date.now();
+  // Prune expired entries occasionally
+  if (offlineIdempotencyCache.size > 500) {
+    for (const [k, v] of offlineIdempotencyCache.entries()) {
+      if (v.expiresAt < now) offlineIdempotencyCache.delete(k);
+    }
+  }
+  const hit = offlineIdempotencyCache.get(clientOfflineId);
+  if (hit && hit.expiresAt >= now) return hit.id_transaction;
+  return null;
+}
+
+function setIdempotentRecord(clientOfflineId: string | undefined, id_transaction: number) {
+  if (!clientOfflineId || typeof clientOfflineId !== 'string') return;
+  offlineIdempotencyCache.set(clientOfflineId, {
+    id_transaction,
+    expiresAt: Date.now() + 1000 * 60 * 60 * 24 // 24 hours
+  });
+}
+
+function computeServerBillSignature(bill: any): string {
+  if (!bill) return '';
+  const items = Array.isArray(bill.items) ? bill.items : [];
+  const normalized = items
+    .map((i: any) => ({
+      name: String(i.menuName || i.name || '').trim().toLowerCase(),
+      qty: Math.round(Number(i.quantity || 0)),
+      price: Math.round(Number(i.price || 0)),
+      notes: String(i.notes || '').trim(),
+    }))
+    .sort((a: any, b: any) => a.name.localeCompare(b.name) || a.price - b.price);
+
+  const total = Math.round(Number(bill.totalAmount || 0));
+  const customer = String(bill.customerName || '').trim().toLowerCase();
+  return JSON.stringify({ customer, total, items: normalized });
+}
+
+function mergeOpenBillItems(serverItems: any[], clientItems: any[]) {
+  const merged = new Map<string, any>();
+  for (const s of serverItems) {
+    const key = `${String(s.menuName || s.name || '').trim().toLowerCase()}|${Math.round(safeNum(s.price))}|${String(s.notes || '').trim().toLowerCase()}`;
+    const prev = merged.get(key);
+    if (prev) {
+      prev.quantity += Math.round(safeNum(s.quantity));
+    } else {
+      merged.set(key, {
+        name: s.menuName || s.name,
+        quantity: Math.round(safeNum(s.quantity)),
+        price: safeNum(s.price),
+        notes: s.notes || null,
+        id_menu: s.id_menu || undefined,
+      });
+    }
+  }
+  for (const c of clientItems) {
+    const key = `${String(c.menuName || c.name || '').trim().toLowerCase()}|${Math.round(safeNum(c.price))}|${String(c.notes || '').trim().toLowerCase()}`;
+    const prev = merged.get(key);
+    const clientQty = Math.round(safeNum(c.quantity));
+    if (prev) {
+      // Take the higher quantity so additions made offline are preserved without duplicating existing items
+      prev.quantity = Math.max(prev.quantity, clientQty);
+    } else {
+      merged.set(key, {
+        name: c.menuName || c.name,
+        quantity: clientQty,
+        price: safeNum(c.price),
+        notes: c.notes || null,
+        id_menu: c.id_menu || undefined,
+      });
+    }
+  }
+  return Array.from(merged.values());
+}
+
 // TRANSACTIONS ENDPOINTS
 app.post('/api/transactions', async (req, res) => {
-  const { orderType, paymentType, totalAmount, items, cashierName, notes, customerName } = req.body;
+  const { orderType, paymentType, totalAmount, items, cashierName, notes, customerName, clientOfflineId } = req.body;
 
   try {
+    // Idempotency check for offline/background sync retries
+    const existingTxId = getIdempotentRecord(clientOfflineId);
+    if (existingTxId) {
+      const existingTx = await prisma.transaction.findUnique({
+        where: { id_transaction: existingTxId },
+        include: { items: true }
+      });
+      if (existingTx) {
+        return res.json(existingTx);
+      }
+    }
+
     let alertsToSend: any[] = [];
     
     const allMenus = await prisma.menu.findMany();
@@ -690,6 +781,7 @@ app.post('/api/transactions', async (req, res) => {
       items: transaction.items
     });
 
+    setIdempotentRecord(clientOfflineId, transaction.id_transaction);
     res.json(transaction);
 
   } catch (error: any) {
@@ -1372,7 +1464,7 @@ app.get('/api/open-bills', authenticateToken, async (req, res) => {
 
 // 2. Create new open bill (Khusus Dine-In / Makan di tempat sesuai aturan bisnis)
 app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
-  const { orderType, totalAmount, items, cashierName, notes, customerName } = req.body;
+  const { orderType, totalAmount, items, cashierName, notes, customerName, clientOfflineId } = req.body;
   if (!items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Item pesanan tidak boleh kosong' });
   }
@@ -1383,6 +1475,14 @@ app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
   }
 
   try {
+    const existingBillId = getIdempotentRecord(clientOfflineId);
+    if (existingBillId) {
+      const existingBill = await prisma.transaction.findUnique({
+        where: { id_transaction: existingBillId },
+        include: { items: true }
+      });
+      if (existingBill) return res.json(existingBill);
+    }
     const allMenus = await prisma.menu.findMany();
     const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
     const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
@@ -1427,6 +1527,7 @@ app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
       });
     });
 
+    setIdempotentRecord(clientOfflineId, transaction.id_transaction);
     res.json(transaction);
   } catch (error: any) {
     console.error('Failed to create open bill:', error);
@@ -1434,17 +1535,31 @@ app.post('/api/open-bills', authenticateToken, async (req: any, res: any) => {
   }
 });
 
-// 3. Update existing open bill (add/edit items, notes, customerName)
+// 3. Update existing open bill (add/edit items, notes, customerName) with Offline Conflict Detection & Resolution
 app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => {
   const { id } = req.params;
-  const { items, totalAmount, notes, customerName, orderType } = req.body;
+  const { items, totalAmount, notes, customerName, orderType, expectedSignature, conflictStrategy } = req.body;
   try {
     const billId = parseInt(id);
     if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
 
-    const existing = await prisma.transaction.findUnique({ where: { id_transaction: billId } });
-    if (!existing || existing.status !== 'open') {
-      return res.status(404).json({ error: 'Open bill tidak ditemukan atau sudah ditutup' });
+    const existing = await prisma.transaction.findUnique({
+      where: { id_transaction: billId },
+      include: { items: true }
+    });
+    if (!existing) {
+      return res.status(409).json({
+        code: 'BILL_DELETED_ON_SERVER',
+        error: 'Open bill sudah dihapus di server sebelum sinkronisasi.',
+        serverBill: null
+      });
+    }
+    if (existing.status !== 'open') {
+      return res.status(409).json({
+        code: 'BILL_ALREADY_PAID',
+        error: `Open bill sudah berstatus "${existing.status}" (dilunasi/ditutup di perangkat lain).`,
+        serverBill: existing
+      });
     }
     if (orderType && !isDineInOrderType(orderType)) {
       return res.status(400).json({
@@ -1452,22 +1567,42 @@ app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => 
       });
     }
 
+    // Optimistic concurrency conflict check for offline sync
+    const strategy = conflictStrategy || 'client_wins';
+    if (strategy === 'check' && expectedSignature) {
+      const serverSig = computeServerBillSignature(existing);
+      if (serverSig !== expectedSignature) {
+        return res.status(409).json({
+          code: 'BILL_MODIFIED_CONFLICT',
+          error: 'Open bill telah diubah di perangkat lain saat perangkat ini offline.',
+          serverBill: existing
+        });
+      }
+    }
+
+    let finalItems = items;
+    let finalTotal = safeNum(totalAmount);
+    if (strategy === 'merge_items' && Array.isArray(items)) {
+      finalItems = mergeOpenBillItems(existing.items, items);
+      finalTotal = finalItems.reduce((sum: number, i: any) => sum + safeNum(i.price) * Math.round(safeNum(i.quantity)), 0);
+    }
+
     const allMenus = await prisma.menu.findMany();
     const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
     const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (items && Array.isArray(items)) {
+      if (finalItems && Array.isArray(finalItems)) {
         await tx.transactionItem.deleteMany({ where: { id_transaction: billId } });
         return await tx.transaction.update({
           where: { id_transaction: billId },
           data: {
-            totalAmount: safeNum(totalAmount),
+            totalAmount: finalTotal,
             notes: notes !== undefined ? notes : existing.notes,
             customerName: customerName || existing.customerName,
             orderType: 'Makan di tempat',
             items: {
-              create: items.map((item: any) => ({
+              create: finalItems.map((item: any) => ({
                 menuName: item.name || item.menuName,
                 quantity: Math.round(safeNum(item.quantity)),
                 price: safeNum(item.price),
@@ -1499,10 +1634,10 @@ app.put('/api/open-bills/:id', authenticateToken, async (req: any, res: any) => 
   }
 });
 
-// 4. Settle / Pay an open bill
+// 4. Settle / Pay an open bill with Offline Conflict Detection
 app.post('/api/open-bills/:id/pay', authenticateToken, async (req: any, res: any) => {
   const { id } = req.params;
-  const { paymentType } = req.body;
+  const { paymentType, expectedTotalAmount, expectedSignature, conflictStrategy } = req.body;
   try {
     const billId = parseInt(id);
     if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
@@ -1512,8 +1647,36 @@ app.post('/api/open-bills/:id/pay', authenticateToken, async (req: any, res: any
       include: { items: true }
     });
 
-    if (!existing || existing.status !== 'open') {
-      return res.status(404).json({ error: 'Open bill tidak ditemukan atau sudah lunas' });
+    if (!existing) {
+      return res.status(409).json({
+        code: 'BILL_DELETED_ON_SERVER',
+        error: 'Open bill sudah dihapus di server sebelum pelunasan offline disinkronkan.',
+        serverBill: null
+      });
+    }
+    if (existing.status !== 'open') {
+      return res.status(409).json({
+        code: 'BILL_ALREADY_PAID',
+        error: 'Open bill ini sudah dilunasi di perangkat lain.',
+        serverBill: existing
+      });
+    }
+
+    if (conflictStrategy === 'check') {
+      const amountDiffers =
+        expectedTotalAmount !== undefined &&
+        expectedTotalAmount !== null &&
+        Math.round(safeNum(existing.totalAmount)) !== Math.round(safeNum(expectedTotalAmount));
+      const sigDiffers =
+        expectedSignature && computeServerBillSignature(existing) !== expectedSignature;
+
+      if (amountDiffers || sigDiffers) {
+        return res.status(409).json({
+          code: 'BILL_AMOUNT_CHANGED',
+          error: `Tagihan Open Bill di server telah berubah (Rp${Math.round(safeNum(existing.totalAmount)).toLocaleString('id-ID')}) sejak perangkat offline.`,
+          serverBill: existing
+        });
+      }
     }
 
     let alertsToSend: any[] = [];
@@ -1607,9 +1770,19 @@ app.delete('/api/open-bills/:id', authenticateToken, async (req: any, res: any) 
     const billId = parseInt(id);
     if (isNaN(billId)) return res.status(400).json({ error: 'ID tidak valid' });
 
-    const existing = await prisma.transaction.findUnique({ where: { id_transaction: billId } });
+    const existing = await prisma.transaction.findUnique({
+      where: { id_transaction: billId },
+      include: { items: true }
+    });
     if (!existing) {
-      return res.status(404).json({ error: 'Open bill tidak ditemukan' });
+      return res.json({ message: 'Open bill sudah tidak ada di server', alreadyDeleted: true });
+    }
+    if (existing.status !== 'open') {
+      return res.status(409).json({
+        code: 'BILL_ALREADY_PAID',
+        error: 'Open bill tidak dapat dibatalkan karena sudah dilunasi di perangkat lain.',
+        serverBill: existing
+      });
     }
 
     await prisma.transactionItem.deleteMany({ where: { id_transaction: billId } });
