@@ -16,7 +16,10 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error('FATAL: JWT_SECRET environment variable is required');
+}
 
 // Helper for numeric safety
 const safeNum = (val: any): number => {
@@ -59,6 +62,49 @@ const resolveCostPriceFromMenus = (item: any, menuById: Map<number, any>, menuBy
     return safeNum(menu.costPrice);
   }
   return safeNum(item.costPrice);
+};
+
+// Helper: resolve harga jual resmi dari database Menu (mendukung varian & Dine-In/Takeaway)
+const resolvePriceFromMenus = (
+  item: any,
+  orderType: string | null | undefined,
+  menuById: Map<number, any>,
+  menuByName: Map<string, any>
+): { price: number; matched: boolean } => {
+  let menu: any = null;
+  if (item.id_menu) {
+    menu = menuById.get(parseInt(item.id_menu));
+  }
+  const rawName = String(item.name || item.menuName || '').trim();
+  if (!menu && rawName) {
+    menu = menuByName.get(rawName.toLowerCase());
+  }
+  if (!menu && rawName.includes('(')) {
+    const baseName = rawName.split('(')[0].trim().toLowerCase();
+    menu = menuByName.get(baseName);
+  }
+  if (!menu) {
+    return { price: Math.max(0, safeNum(item.price)), matched: false };
+  }
+
+  const dineIn = isDineInOrderType(orderType);
+  if (menu.hasVariants && Array.isArray(menu.variants) && rawName.includes('(')) {
+    const variantLabel = rawName.split('(')[1].replace(')', '').trim().toLowerCase();
+    const matchedVar = menu.variants.find(
+      (v: any) => String(v.name || '').trim().toLowerCase() === variantLabel
+    );
+    if (matchedVar) {
+      const varPrice = dineIn
+        ? (matchedVar.priceDineIn ?? matchedVar.price ?? menu.priceDineIn ?? menu.price)
+        : (matchedVar.priceTakeaway ?? matchedVar.price ?? menu.priceTakeaway ?? menu.price);
+      return { price: Math.max(0, safeNum(varPrice)), matched: true };
+    }
+  }
+
+  const resolvedPrice = dineIn
+    ? (menu.priceDineIn ?? menu.price)
+    : (menu.priceTakeaway ?? menu.price);
+  return { price: Math.max(0, safeNum(resolvedPrice)), matched: true };
 };
 
 // ─── AUTH MIDDLEWARE ──────────────────────────────────────────────────────────
@@ -154,7 +200,7 @@ app.get('/api/alerts/stream', (req: any, res: any) => {
 
 // ─── TELEGRAM SETUP HELPER ───────────────────────────────────────────────────
 // Helps resolve the correct Chat ID from Telegram (visit this URL after messaging your bot)
-app.get('/api/telegram/get-chat-id', async (req: any, res: any) => {
+app.get('/api/telegram/get-chat-id', authenticateToken, isAdmin, async (req: any, res: any) => {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return res.status(400).json({ error: 'TELEGRAM_BOT_TOKEN not set in .env' });
 
@@ -649,8 +695,21 @@ function mergeOpenBillItems(serverItems: any[], clientItems: any[]) {
 }
 
 // TRANSACTIONS ENDPOINTS
-app.post('/api/transactions', async (req, res) => {
-  const { orderType, paymentType, totalAmount, items, cashierName, notes, customerName, clientOfflineId } = req.body;
+app.post('/api/transactions', authenticateToken, async (req: any, res: any) => {
+  const { orderType, paymentType, items, cashierName, notes, customerName, clientOfflineId } = req.body;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Items required' });
+  }
+  for (const item of items) {
+    const qty = Math.round(safeNum(item.quantity));
+    if (qty <= 0) {
+      return res.status(400).json({ error: 'Item quantity must be greater than 0' });
+    }
+    if (safeNum(item.price) < 0) {
+      return res.status(400).json({ error: 'Item price cannot be negative' });
+    }
+  }
 
   try {
     // Idempotency check for offline/background sync retries
@@ -671,6 +730,20 @@ app.post('/api/transactions', async (req, res) => {
     const menuById = new Map<number, any>(allMenus.map(m => [m.id_menu, m]));
     const menuByName = new Map<string, any>(allMenus.map(m => [m.name.trim().toLowerCase(), m]));
 
+    const resolvedItems = items.map((item: any) => {
+      const { price } = resolvePriceFromMenus(item, orderType, menuById, menuByName);
+      const quantity = Math.round(safeNum(item.quantity));
+      return {
+        menuName: item.name || item.menuName,
+        quantity,
+        price,
+        costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
+        notes: item.notes || null,
+        id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
+      };
+    });
+    const computedTotalAmount = resolvedItems.reduce((sum: number, it: any) => sum + (it.price * it.quantity), 0);
+
     const transaction = await prisma.$transaction(async (tx) => {
       const queueNo = await getNextQueueNo(tx);
 
@@ -678,20 +751,13 @@ app.post('/api/transactions', async (req, res) => {
         data: {
           orderType: orderType || 'dine-in',
           paymentType: paymentType || 'cash',
-          totalAmount: safeNum(totalAmount),
-          cashierName: cashierName || 'Kasir',
+          totalAmount: computedTotalAmount,
+          cashierName: req.user?.username || cashierName || 'Kasir',
           customerName: customerName || 'Umum / Guest',
           notes: notes || '',
           queueNo,
           items: {
-            create: items.map((item: any) => ({
-              menuName: item.name || item.menuName,
-              quantity: Math.round(safeNum(item.quantity)),
-              price: safeNum(item.price),
-              costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
-              notes: item.notes || null,
-              id_menu: item.id_menu ? parseInt(item.id_menu) : undefined
-            }))
+            create: resolvedItems
           }
         },
         include: { items: true }
@@ -1255,16 +1321,35 @@ app.delete('/api/customers/:id', authenticateToken, isAdmin, async (req: any, re
 // Public: customer places order via link
 app.post('/api/online-order', async (req, res) => {
   const { customerName, customerPhone, customerEmail, customerAddress, orderType, orderNotes, items } = req.body;
-  if (!items || items.length === 0) return res.status(400).json({ error: 'Items required' });
+  if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'Items required' });
 
   try {
-    const totalAmount = items.reduce((sum: number, i: any) => sum + (safeNum(i.price) * safeNum(i.quantity)), 0);
-
-    // Fetch existing menus to avoid foreign key violations (P2003) and snapshot HPP (costPrice)
+    // Fetch existing menus to avoid foreign key violations (P2003), enforce server-side prices, and snapshot HPP (costPrice)
     const existingMenuRecords = await prisma.menu.findMany();
     const validMenuIds = new Set(existingMenuRecords.map(m => m.id_menu));
     const menuById = new Map<number, any>(existingMenuRecords.map(m => [m.id_menu, m]));
     const menuByName = new Map<string, any>(existingMenuRecords.map(m => [m.name.trim().toLowerCase(), m]));
+
+    const resolvedItems: any[] = [];
+    for (const item of items) {
+      const quantity = Math.round(safeNum(item.quantity));
+      if (quantity <= 0) {
+        return res.status(400).json({ error: 'Jumlah item harus lebih dari 0' });
+      }
+      const { price, matched } = resolvePriceFromMenus(item, orderType || 'Makan di tempat', menuById, menuByName);
+      if (!matched) {
+        return res.status(400).json({ error: `Menu tidak ditemukan: ${item.name || item.menuName || '-'}` });
+      }
+      resolvedItems.push({
+        menuName: item.name,
+        quantity,
+        price,
+        costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
+        notes: item.notes || null,
+        id_menu: (item.id_menu && validMenuIds.has(parseInt(item.id_menu))) ? parseInt(item.id_menu) : undefined
+      });
+    }
+    const totalAmount = resolvedItems.reduce((sum: number, i: any) => sum + (i.price * i.quantity), 0);
 
     // Save customer data (non-blocking) - Upsert logic to prevent duplication
     if (customerName) {
@@ -1300,14 +1385,7 @@ app.post('/api/online-order', async (req, res) => {
           notes: orderNotes || '',
           queueNo,
           items: {
-            create: items.map((item: any) => ({
-              menuName: item.name,
-              quantity: Math.round(safeNum(item.quantity)),
-              price: safeNum(item.price),
-              costPrice: resolveCostPriceFromMenus(item, menuById, menuByName),
-              notes: item.notes || null,
-              id_menu: (item.id_menu && validMenuIds.has(parseInt(item.id_menu))) ? parseInt(item.id_menu) : undefined
-            }))
+            create: resolvedItems
           }
         } as any,
         include: { items: true }
