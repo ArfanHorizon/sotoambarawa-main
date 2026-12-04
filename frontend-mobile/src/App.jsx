@@ -288,7 +288,8 @@ function App() {
   // ─── SSE Realtime Alert
   useEffect(() => {
     if (!isAuthenticated) return;
-    const eventSource = new EventSource(`${API}/api/alerts/stream`)
+    const token = localStorage.getItem('token') || ''
+    const eventSource = new EventSource(`${API}/api/alerts/stream?token=${encodeURIComponent(token)}`)
     sseRef.current = eventSource
 
     eventSource.onmessage = (event) => {

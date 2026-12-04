@@ -13,8 +13,58 @@ const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors());
+app.disable('x-powered-by');
+
+const ALLOWED_ORIGINS = [
+  'https://soto-mobile.vercel.app',
+  'https://soto-admin-gamma.vercel.app',
+  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : [])
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true); // Allow same-origin / server-to-server / Postman
+    if (
+      ALLOWED_ORIGINS.includes(origin) ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+    ) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  }
+}));
+
+// Basic Security Headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
 app.use(express.json({ limit: '5mb' }));
+
+// Simple in-memory rate limiter (zero extra dependency)
+const createRateLimiter = (maxRequests: number, windowMs: number) => {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: any, res: any, next: any) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const now = Date.now();
+    const entry = hits.get(ip);
+    if (!entry || now > entry.resetAt) {
+      hits.set(ip, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > maxRequests) {
+      return res.status(429).json({ error: 'Terlalu banyak permintaan. Coba lagi beberapa saat.' });
+    }
+    next();
+  };
+};
+
+const loginRateLimiter = createRateLimiter(15, 15 * 60 * 1000);       // 15 req / 15 menit
+const publicOrderRateLimiter = createRateLimiter(20, 10 * 60 * 1000); // 20 req / 10 menit
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -178,10 +228,18 @@ app.get('/', (req, res) => {
 // ─── REALTIME SSE ENDPOINT ────────────────────────────────────────────────────
 // Frontend subscribes here to receive realtime low-stock push notifications
 app.get('/api/alerts/stream', (req: any, res: any) => {
+  const authHeader = req.headers['authorization'];
+  const token = (authHeader && authHeader.split(' ')[1]) || (typeof req.query.token === 'string' ? req.query.token : '');
+  if (!token) return res.status(401).json({ error: 'Token missing' });
+  try {
+    jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(403).json({ error: 'Token invalid or expired' });
+  }
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.flushHeaders();
 
   const clientId = `client_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
@@ -231,7 +289,7 @@ app.get('/api/telegram/get-chat-id', authenticateToken, isAdmin, async (req: any
 
 
 // AUTH ENDPOINTS
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   const { username, password } = req.body;
 
   if (!username || !password) {
@@ -244,11 +302,9 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
 
-  if (password !== user.password) {
-    const validPassword = await bcrypt.compare(password, user.password);
-    if (!validPassword) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
+  const validPassword = await bcrypt.compare(password, user.password);
+  if (!validPassword) {
+    return res.status(401).json({ error: 'Invalid credentials' });
   }
 
   const token = jwt.sign({ id_user: user.id_user, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
@@ -1236,7 +1292,7 @@ app.get('/api/analytics/insights', authenticateToken, isAdmin, async (req: any, 
 
 // ─── CUSTOMER ENDPOINTS ───────────────────────────────────────────────────────
 // Public customer register/upsert for Self-Order CRM (Write-only, protecting customer privacy)
-app.post('/api/public/customers', async (req, res) => {
+app.post('/api/public/customers', publicOrderRateLimiter, async (req, res) => {
   const { name, phone, email, address, notes } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ error: 'Nama pelanggan wajib diisi' });
   try {
@@ -1319,7 +1375,7 @@ app.delete('/api/customers/:id', authenticateToken, isAdmin, async (req: any, re
 
 // ─── ONLINE ORDER ENDPOINTS (Contactless) ─────────────────────────────────────
 // Public: customer places order via link
-app.post('/api/online-order', async (req, res) => {
+app.post('/api/online-order', publicOrderRateLimiter, async (req, res) => {
   const { customerName, customerPhone, customerEmail, customerAddress, orderType, orderNotes, items } = req.body;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'Items required' });
 
@@ -2082,6 +2138,13 @@ app.post('/api/alerts/test', authenticateToken, isAdmin, async (req: any, res: a
 
 // Telegram webhook (untuk deployment serverless/Vercel). Di lokal bot memakai long polling otomatis.
 app.post('/api/telegram/webhook', async (req: any, res: any) => {
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (expectedSecret) {
+    const incomingSecret = req.headers['x-telegram-bot-api-secret-token'];
+    if (incomingSecret !== expectedSecret) {
+      return res.sendStatus(403);
+    }
+  }
   try {
     await handleTelegramUpdate(req.body);
   } catch (e) {
@@ -2094,10 +2157,17 @@ app.post('/api/telegram/set-webhook', authenticateToken, isAdmin, async (req: an
   const { url } = req.body || {};
   const { telegramToken } = await (await import('./services/notificationService')).getNotificationConfig();
   if (!telegramToken || !url) return res.status(400).json({ error: 'Token Telegram atau URL belum diisi' });
+  const webhookPayload: any = {
+    url: `${String(url).replace(/\/$/, '')}/api/telegram/webhook`,
+    allowed_updates: ['message', 'callback_query']
+  };
+  if (process.env.TELEGRAM_WEBHOOK_SECRET) {
+    webhookPayload.secret_token = process.env.TELEGRAM_WEBHOOK_SECRET;
+  }
   const r = await fetch(`https://api.telegram.org/bot${telegramToken}/setWebhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: `${String(url).replace(/\/$/, '')}/api/telegram/webhook`, allowed_updates: ['message', 'callback_query'] })
+    body: JSON.stringify(webhookPayload)
   });
   res.json(await r.json().catch(() => ({})));
 });
